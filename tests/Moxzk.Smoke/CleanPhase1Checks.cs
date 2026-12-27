@@ -226,16 +226,12 @@ internal static class CleanPhase1Checks
         Console.WriteLine("PASS: CrossingInk adjacent-column false-positive fix and panel-line 2px mask protection.");
     }
 
-    private static string? ResolveChapterFixture()
+    internal static string? ResolveChapterFixture()
     {
-        var env = Environment.GetEnvironmentVariable("MOXZK_PHASE1_MZK");
-        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) return env;
-        var candidates = new[]
-        {
-            Path.GetFullPath("tests/27-12-69-1.mzk"),
-            @"D:\Project\Moxzk Avalonia\tests\27-12-69-1.mzk"
-        };
-        return candidates.FirstOrDefault(File.Exists);
+        var path = Environment.GetEnvironmentVariable("MOXZK_PHASE1_MZK");
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        return File.Exists(path) ? Path.GetFullPath(path)
+            : throw new FileNotFoundException("MOXZK_PHASE1_MZK points to a missing fixture.", path);
     }
 
     private static void VerifyChapterCoverageAudit(string tempDir, string artifactsDir)
@@ -243,10 +239,10 @@ internal static class CleanPhase1Checks
         var sourceFixture = ResolveChapterFixture();
         if (sourceFixture is null)
         {
-            Console.WriteLine("SKIP: 27-12-69-1.mzk not found for offline coverage audit.");
+            Console.WriteLine("SKIP: set MOXZK_PHASE1_MZK to include a local project in the offline coverage audit.");
             return;
         }
-        var copyPath = Path.Combine(tempDir, "27-12-69-1-copy.mzk");
+        var copyPath = Path.Combine(tempDir, "chapter-copy.mzk");
         File.Copy(sourceFixture, copyPath, overwrite: true);
         var loaded = UiPump.Wait(ProjectFile.LoadAsync(copyPath));
         var hasLama = File.Exists(LocalClean.ModelPath);

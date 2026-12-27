@@ -6,10 +6,11 @@ namespace Moxzk.Desktop.Mcp;
 internal sealed class AssistantSession(AssistantRunPlan plan, bool installing)
 {
     public AssistantRunPlan Plan => plan;
+    public bool Draining { get; set; }
     public bool Connected { get; set; }
     public bool Failed { get; private set; }
     public bool ClosedByUser { get; private set; }
-    public string Status => Connected ? "ผู้ช่วยกำลังแปล…" :
+    public string Status => Draining ? "กำลังทำ Clean/Fit ที่เหลือ…" : Connected ? "ผู้ช่วยกำลังแปล…" :
         installing ? "กำลังติดตั้งหรือรอลงชื่อเข้าใช้…" : "รอผู้ช่วยเชื่อมต่อ…";
     private readonly long _started = Stopwatch.GetTimestamp();
 

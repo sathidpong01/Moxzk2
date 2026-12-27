@@ -485,7 +485,7 @@ internal static partial class McpChecks
             var fitDocId = window.Document.DocumentId;
             var fitApply = Send(McpActions.ApplyPageTranslation, new
             {
-                documentId = fitDocId, pageId = fitPage.Id, sourceStamp = PageTranslation.SourceStamp(fitPage),
+                documentId = fitDocId, pageId = fitPage.Id, backgroundCleanFit = false, sourceStamp = PageTranslation.SourceStamp(fitPage),
                 translations = new[] { new { id = spaciousRegion.Id, text = "ดี" } }
             }, fitRunId);
             Expect(fitApply.Ok, "apply translation before fit " + fitApply.Error);
@@ -524,7 +524,7 @@ internal static partial class McpChecks
             {
                 var result = Send(McpActions.ApplyPageTranslation, new
                 {
-                    documentId = batchDoc, pageId = target.Id, sourceStamp = PageTranslation.SourceStamp(target),
+                    documentId = batchDoc, pageId = target.Id, backgroundCleanFit = frameId == spaciousRegion.Id, sourceStamp = PageTranslation.SourceStamp(target),
                     translations = new[] { new { id = frameId, text = value } }
                 }, batchRun);
                 Expect(result.Ok, "partial translation " + result.Error);
@@ -537,6 +537,14 @@ internal static partial class McpChecks
                 return JsonNode.Parse(result.Content![0].Text!)!;
             }
             var partialResult = ApplyFrame(partialPage, spaciousRegion.Id, "ดี");
+            Expect(!partialResult["pipelineQueued"]!.GetValue<bool>() && window.PipelineStatus(partialPage.Id) is null, "partial translation cannot queue Clean/Fit");
+            var partialReview = Send(McpActions.ReviewRenderedPages, new
+            {
+                documentId = batchDoc, pageIds = new[] { partialPage.Id }
+            }, batchRun);
+            Expect(partialReview.Ok && partialReview.Content!.Count == 1 &&
+                JsonNode.Parse(partialReview.Content[0].Text!)!["status"]!.GetValue<string>() == "pendingTranslation",
+                "incomplete translation is not ready for rendered review");
             Expect(partialResult["pendingFrameIds"]![0]!.GetValue<Guid>() == punctuation.Id, "report omitted punctuation");
             ApplyFrame(readyPage, readyRegion.Id, "ดี");
             var beforeDeferred = window.AutomationRun;
@@ -590,8 +598,32 @@ internal static partial class McpChecks
                 resumePages[1]!["resumeAt"]!.GetValue<string>() == "clean" &&
                 !resumed.Allows(cleanOnly, WorkflowStep.Translate) && resumed.Allows(cleanOnly, WorkflowStep.Clean),
                 "scoped overview routes moved pages directly to missing stages without translation permission");
+            var startedFit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.McpPipeline.WorkOverride = async (item, ct) =>
+            {
+                startedFit.TrySetResult();
+                await releaseFit.Task.WaitAsync(ct);
+                return new MainWindow.McpPipelineWorkResult([], [savedText], new Dictionary<Guid, double> { [savedText.Id] = 17 });
+            };
+            window.EnqueueMcpPipelinePage(window.Document.DocumentId, cleanOnly, [savedText.Id], false, true, resumed);
+            UiPump.Until(() => startedFit.Task.IsCompleted);
+            var waiting = Send(McpActions.ReviewRenderedPages, new
+            {
+                documentId = window.Document.DocumentId, pageIds = new[] { cleanOnly.Id }
+            }, resumed.Id);
+            Expect(waiting.Ok && waiting.Content!.Count == 1 && waiting.Content[0].Type == "text" &&
+                JsonNode.Parse(waiting.Content[0].Text!)!["status"]!.GetValue<string>() == "pending",
+                "pending Fit must not expose a pre-Fit image");
             File.WriteAllText(fitStatePath, "done");
+            UiPump.Until(() => !window.MatchAssistant(resumed.Id));
+            Expect(window.HasActiveAssistantSession && window.McpPipeline.PendingCount == 1,
+                "CLI exit revokes tool access while preserving local work");
+            releaseFit.SetResult();
             UiPump.Until(() => !window.HasActiveAssistantSession);
+            Expect(window.Document.Pages.Single(p => p.Id == cleanOnly.Id).Texts[0].FontSize == 17 &&
+                window.McpPipeline.PendingCount == 0, "local Fit commits after CLI exit");
+            window.McpPipeline.WorkOverride = null;
 
             // Scoped adjust_lettering boundaries:
             // 1) Allowed ONCE on a frame created by apply_pages_translation in the current Automatic run.

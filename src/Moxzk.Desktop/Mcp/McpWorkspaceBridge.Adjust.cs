@@ -275,7 +275,7 @@ public sealed partial class McpWorkspaceBridge
                 var doc = _window.Document;
                 if (documentId != doc.DocumentId || doc.Pages.FirstOrDefault(p => p.Id == pageId) is not { } page)
                     return ("ไม่พบหน้าในโปรเจกต์นี้", null, null);
-                if (_window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId))
+                if (_window.PipelineStatus(pageId) == "pending" || _window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId))
                     return (EditingGuardMessage, null, null);
                 if (!pageItem.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array ||
                     itemsEl.GetArrayLength() is < 1 or > 32)
@@ -346,7 +346,7 @@ public sealed partial class McpWorkspaceBridge
                 var doc = _window.Document;
                 if (documentId != doc.DocumentId)
                     return ("โปรเจกต์เปลี่ยนระหว่างปรับแต่งข้อความ", null);
-                if (_window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId))
+                if (_window.PipelineStatus(pageId) == "pending" || _window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId))
                     return (EditingGuardMessage, null);
                 if (_plan is not null && (_window.AssistantPlan != _plan ||
                     pendingList.Any(p => !_plan.AllowsLetteringRepair(capturedPage, p.Existing.Id))))

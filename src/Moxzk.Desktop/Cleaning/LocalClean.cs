@@ -248,7 +248,7 @@ public static class LocalClean
                     await Task.Run(() => ResidualInk.Refine(cropBmp, area, region, page, mask, token), token).ConfigureAwait(false);
                 if (!mask.Any(v => v != 0)) return [];
                 var single = await GenerateForDetectedTextAsync(area, region, mask, token, adaptContext, includePreview, cropBmp).ConfigureAwait(false);
-                return [single];
+                return [VerifyAutoClean(page, region, area, single, cropBmp, token)];
             }
         }
 
@@ -295,9 +295,21 @@ public static class LocalClean
             var tileRegion = ClampRegionToBounds(region, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight) ?? region;
             using var tileBmp = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token).ConfigureAwait(false);
             var inferred = await GenerateForDetectedTextAsync(area, tileRegion, tileMask, token, adaptContext, includePreview: false, tileBmp).ConfigureAwait(false);
+            inferred = VerifyAutoClean(page, tileRegion, area, inferred, tileBmp, token);
             results[i] = await Task.Run(() => CropResultToTile(inferred, area, t, includePreview, tileBmp), token).ConfigureAwait(false);
         }
         return results;
+    }
+
+    // Validate the entire inference crop before trimming off the tile overlap.
+    private static CleanResult VerifyAutoClean(PageDocument page, SourceRegion region, CleanArea area,
+        CleanResult result, SKBitmap? source, CancellationToken token)
+    {
+        if (region.Kind == TextRegionKind.Balloon)
+            result = ResidualInk.RepairDialogue(area, region, page, result, token, source);
+        if (result.Backend != CleanBackend.FlatFill && ResidualInk.Damaged(area, region, result, token, source))
+            throw new CleanException("พื้นภาพอาจเสียหายหลัง Clean · เก็บภาพเดิม");
+        return result;
     }
 
     private static async Task<CleanResult> CleanTileAsync(PageDocument page, SourceRegion region, CleanTileBounds t,

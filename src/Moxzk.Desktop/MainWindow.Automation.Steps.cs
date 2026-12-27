@@ -43,26 +43,10 @@ public sealed partial class MainWindow
                     foreach (var t in fresh)
                         if (layouts.TryGetValue(t.Id, out var layout) && layout.Apply(t) == t) layouts.Remove(t.Id);
                 }
-                var sizes = await Task.Run(() =>
-                {
-                    var result = new Dictionary<Guid, double>();
-                    foreach (var text in targets) { token.ThrowIfCancellationRequested(); if (TextFitting.FontSizeToFit(text) is { } size && size < text.FontSize) result.Add(text.Id, size); }
-                    return result;
-                }, token);
-                Dictionary<Guid, int> shifts = [];
-                if (_automationRun!.McpStep && !page.Patches.IsEmpty)
-                {
-                    var review = await Task.Run(() =>
-                    {
-                        using var clean = ArtworkFit.Composite(page, token);
-                        return ArtworkFit.Inspect(page, clean, true, token);
-                    }, token);
-                    shifts = review.Shifts;
-                    foreach (var (id, size) in review.ReducedSizes) sizes[id] = size;
-                    foreach (var issue in review.Issues.Where(i => i.Type is "possibleResidualInk" or "artworkCollision"))
-                        _automationRun.Note(page.Id, issue.RegionId, job.Step, issue.Type == "artworkCollision"
-                            ? "ข้อความอาจชนเส้นภาพ · ตรวจตำแหน่ง" : "อาจมีเศษข้อความหลัง Clean · ตรวจภาพ");
-                }
+                var (sizes, shifts, issues) = await Task.Run(() => MeasureFit(page, targets, run.McpStep, token), token);
+                foreach (var issue in issues.Where(i => i.Type is "possibleResidualInk" or "artworkCollision"))
+                    run.Note(page.Id, issue.RegionId, job.Step, issue.Type == "artworkCollision"
+                        ? "ข้อความอาจชนเส้นภาพ · ตรวจตำแหน่ง" : "อาจมีเศษข้อความหลัง Clean · ตรวจภาพ");
                 foreach (var id in shifts.Keys) layouts.Remove(id);
                 foreach (var id in layouts.Keys) sizes.Remove(id);
                 return sizes.Count + shifts.Count + layouts.Count == 0 ? null : new()
@@ -72,6 +56,26 @@ public sealed partial class MainWindow
                 };
         }
     }
+
+    private static (Dictionary<Guid, double> Sizes, Dictionary<Guid, int> Shifts, List<ArtworkFit.Finding> Issues)
+        MeasureFit(PageDocument page, TextObject[] targets, bool inspectArtwork, CancellationToken token)
+    {
+        var sizes = new Dictionary<Guid, double>();
+        foreach (var text in targets)
+        {
+            token.ThrowIfCancellationRequested();
+            if (TextFitting.FontSizeToFit(text) is { } size && size < text.FontSize)
+                sizes[text.Id] = size;
+        }
+        if (!inspectArtwork || targets.Length == 0 || page.Patches.IsEmpty) return (sizes, [], []);
+        using var clean = ArtworkFit.Composite(page, token);
+        var review = ArtworkFit.Inspect(page, clean, true, token);
+        var ids = targets.Select(t => t.Id).ToHashSet();
+        foreach (var (id, size) in review.ReducedSizes)
+            if (ids.Contains(id)) sizes[id] = size;
+        return (sizes, review.Shifts.Where(pair => ids.Contains(pair.Key)).ToDictionary(), review.Issues);
+    }
+
     private async Task<WorkflowPayload?> PrepareAutomationReadAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
         var run = _automationRun!; var settings = run.Settings;
@@ -223,6 +227,60 @@ public sealed partial class MainWindow
         var text = page.Texts.First(t => t.Id == f.Target.TextId);
         return new SourceRegion(f.Id, text.X, text.Y, text.Width, text.Height, f.Source);
     }).ToArray();
+    // Only adjacent, independent text jobs can share a request. Stage each response
+    // as a normal partial draft so resume, lettering, stale checks and Undo stay per page.
+    private async Task StageTranslationBatchAsync(WorkflowRun run, WorkflowJob first, string key,
+        TranslationReference reference, ModelRoute route, CancellationToken token)
+    {
+        if (reference.Owner.Accumulate || run.Recipe.Images != ImageInputMode.None ||
+            run.Recipe.Translate != StepPolicy.Automatic || run.ReplaceTranslations || first.Draft is not null) return;
+
+        var batch = new List<BatchPageInput>();
+        var jobs = new Dictionary<Guid, (WorkflowJob Job, PageTranslationTarget Target, string Stamp)>();
+        var count = 0;
+        long characters = 0;
+        foreach (var next in run.Jobs.Skip(run.Jobs.IndexOf(first)).Take(Mcp.McpProtocol.BatchPages))
+        {
+            if (next.Step != WorkflowStep.Translate || next != first && next.State != WorkflowJobState.Waiting ||
+                next.DraftHash.Length != 0 || next.Draft is not null || _removedAutomationPages.Contains(next.PageId)) break;
+            var candidate = Document.Pages.FirstOrDefault(p => p.Id == next.PageId);
+            if (candidate is null || run.Artwork.GetValueOrDefault(next.PageId) != ArtworkHash(candidate)) break;
+            var target = PageTranslation.Capture(Document.DocumentId, Document.Pages, candidate.Id, replaceExisting: false);
+            count += target.Frames.Length;
+            characters += target.Frames.Sum(f => (long)f.Source.Length + f.Text.Length);
+            if (!target.Frames.Any(f => f.Translate) || count > PageTranslation.ChunkFrames ||
+                characters > PageTranslation.ChunkCharacters) break;
+            batch.Add(new(candidate.Id, Document.Pages.IndexOf(candidate) + 1, "", target.Frames));
+            jobs.Add(candidate.Id, (next, target, AutomationStamp(next.Step, candidate)));
+        }
+        if (batch.Count < 2) return;
+
+        var reply = await MeasureWorkflowAsync(() => _cloud.TranslateBatchAsync(key, route.Model, batch,
+            run.Settings.Google.Language, reference, false, route.ThinkingLevel, token,
+            timeout: TimeSpan.FromSeconds(run.Settings.RequestTimeoutSeconds)), elapsed => first.Timing.Google += elapsed);
+        foreach (var part in reply.Pages)
+        {
+            token.ThrowIfCancellationRequested();
+            if (_closed || _automationRun != run || Document.DocumentId != run.DocumentId)
+                throw new OperationCanceledException(token);
+            var (job, target, stamp) = jobs[part.PageId];
+            if (Document.Pages.FirstOrDefault(p => p.Id == part.PageId) is not { } current ||
+                AutomationStamp(job.Step, current) != stamp)
+            {
+                if (job == first) throw new TranslationException("ต้นฉบับเปลี่ยนระหว่างแปลชุด · เก็บงานที่แก้");
+                continue;
+            }
+            if (part.Translations.Sum(f => (long)f.Text.Length) > PageTranslation.PageOutputCharacters)
+                throw new TranslationException("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด");
+            job.InputStamp = stamp;
+            await SaveAutomationDraftAsync(job, new()
+            {
+                Complete = false, TranslationTarget = target, Reference = reference, NextChunk = 1,
+                Translation = new(part.Translations, null, reply.Warning)
+            }, token);
+        }
+    }
+
     private async Task<WorkflowPayload?> PrepareAutomationTranslationAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
         var run = _automationRun!; var settings = run.Settings;
@@ -232,6 +290,11 @@ public sealed partial class MainWindow
         if (guidance.Notes != Document.Story.Notes || guidance.Glossary != Document.Story.Glossary || guidance.Accumulate != Document.Story.Accumulate)
             throw new TranslationException("บริบทเจ้าของเปลี่ยน · เริ่มงานอัตโนมัติใหม่สำหรับงานที่เหลือ");
         var reference = PageTranslation.Reference(Document.Pages, guidance with { Memories = Document.Story.Memories }, page.Id, settings.Google.Language);
+        var key = ReadRunGoogleKey(run) ?? throw new TranslationException("โปรไฟล์ API ของรอบนี้ยังไม่มีคีย์");
+        var route = ModelRouting.Route(TranslationModelRole.DialogueTranslation, settings.Google);
+        if (route.Model != settings.Google.Model || route.ThinkingLevel != settings.Google.ThinkingLevel)
+            throw new TranslationException("ตรวจโมเดลและระดับความคิดที่เลือกก่อนเริ่มแปล");
+        await StageTranslationBatchAsync(run, job, key, reference, route, token);
         var previous = job.Draft;
         var outputs = previous?.Translation?.Translations.ToList() ?? [];
         var memory = previous?.Translation?.Memory; var warnings = previous?.Translation?.Warning ?? "";
@@ -243,15 +306,14 @@ public sealed partial class MainWindow
         var visual = run.Recipe.Images == ImageInputMode.Page && chunks.Length != 0
             ? await GoogleImageInput.PreparePageAsync(page, TranslationVisualRegions(page, remaining), settings.ImageRequestMiB, token)
             : null;
-        var key = ReadRunGoogleKey(run) ?? throw new TranslationException("โปรไฟล์ API ของรอบนี้ยังไม่มีคีย์");
         var nextChunk = previous?.NextChunk ?? 0;
         foreach (var chunk in chunks)
         {
             token.ThrowIfCancellationRequested();
             var effective = memory is null ? reference : reference with { Summary = PageTranslation.Summaries([reference.Summary, memory.Summary]), Terms = memory.Terms };
             var reply = await MeasureWorkflowAsync(
-                () => _cloud.TranslateAsync(key, settings.Google.Model, chunk, settings.Google.Language, effective, guidance.Accumulate,
-                    settings.Google.ThinkingLevel, token, visual, TimeSpan.FromSeconds(settings.RequestTimeoutSeconds)),
+                () => _cloud.TranslateAsync(key, route.Model, chunk, settings.Google.Language, effective, guidance.Accumulate,
+                    route.ThinkingLevel, token, visual, TimeSpan.FromSeconds(settings.RequestTimeoutSeconds)),
                 elapsed => job.Timing.Google += elapsed);
             if (outputs.Sum(o => (long)o.Text.Length) + reply.Translations.Sum(o => (long)o.Text.Length) > PageTranslation.PageOutputCharacters)
                 throw new TranslationException("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด");

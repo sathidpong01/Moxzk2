@@ -301,6 +301,8 @@ internal static class StoryBibleChecks
             promptDoc.LoadProject([.. ids35.Select((id, i) => new PageDocument(id, $"p{i + 1}.png", png, 400, 600, []))], new StoryContext());
             var recipe = new WorkflowRecipe { Detect = StepPolicy.Automatic, Read = StepPolicy.Automatic, Translate = StepPolicy.Automatic, Clean = StepPolicy.Automatic, Fit = StepPolicy.Automatic };
             var winPrompts = new AssistantPrompts(promptDoc, "Demo").BuildStatelessWindowPrompts("ทั้งเรื่อง", ids35, recipe, isLocalPrepped: true);
+            Check(winPrompts.All(w => w.Contains("resumeAt") && w.Contains("reviewState=ready") && w.Contains("queuedPageIds")),
+                "Every window must resume, skip queued work and pick up ready reviews.");
             Check(winPrompts.Count == 3 &&
                   winPrompts[0].Contains("ชุดที่ 1/3", StringComparison.Ordinal) &&
                   !winPrompts[0].Contains("step `detect`", StringComparison.Ordinal) &&
@@ -313,6 +315,11 @@ internal static class StoryBibleChecks
                 new AssistantLaunchOptions(winPrompts[0], "agy.exe", tempRoot, null, "medium", false, "Demo", Guid.NewGuid(), winPrompts),
                 launchDir);
             var scriptText = File.ReadAllText(scriptPath);
+            var (_, installPath) = AssistantCliLauncher.WriteLaunchFiles(
+                new AssistantLaunchOptions(winPrompts[0], null, tempRoot, null, "medium", true, "Demo", Guid.NewGuid(), winPrompts),
+                Path.Combine(tempRoot, "install"));
+            Check(File.ReadAllText(installPath).Contains(AssistantCliSetup.InstallCommand) &&
+                !scriptText.Contains("login --status"), "Install-first must work before the multi-window loop.");
             Check(Directory.GetFiles(launchDir, "prompt-*-w*.txt").Length == 3 &&
                   scriptText.Contains("for ($i = 0; $i -lt $promptPaths.Count; $i++)", StringComparison.Ordinal) &&
                   scriptText.Contains("'-p'", StringComparison.Ordinal) &&
@@ -495,7 +502,7 @@ internal static class StoryBibleChecks
                 // Pipeline overlap queue: stale page skip, normal apply, and cancellation.
                 var pipeText = new TextObject(Guid.NewGuid(), 20, 20, 120, 80, "", "ข้อความยาวมากกกกกกกกกก", FontSize: 40);
                 var pipePage = new PageDocument(Guid.NewGuid(), "pipe.png", png, 400, 600, [pipeText]);
-                window.Document.LoadProject([pipePage], new StoryContext());
+                window.Document.LoadProject([pipePage, passPage], new StoryContext());
                 Dispatcher.UIThread.RunJobs();
 
                 var queue = window.McpPipeline;
@@ -511,6 +518,12 @@ internal static class StoryBibleChecks
                 var beforeSkipped = queue.SkippedCount;
                 window.EnqueueMcpPipelinePage(window.Document.DocumentId, pipePage, [pipeText.Id], runClean: false, runFit: true);
                 await staleReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var mixedReview = await bridge.HandleAsync(new McpWireRequest(McpActions.ReviewRenderedPages,
+                    JsonSerializer.SerializeToElement(new { documentId = window.Document.DocumentId, pageIds = new[] { pipePage.Id, passPage.Id } })));
+                Check(mixedReview.Ok && mixedReview.Content!.Count == 2 &&
+                    JsonNode.Parse(mixedReview.Content[0].Text!)!["status"]!.GetValue<string>() == "pending" &&
+                    JsonNode.Parse(mixedReview.Content[1].Text!)!["status"]!.GetValue<string>() == "pass",
+                    "Ready pages must return without waiting for unfinished pages.");
                 // User manually edits pipePage text while background work is in flight.
                 window.Document.SelectPage(pipePage.Id);
                 window.Document.SelectText(pipeText.Id);
@@ -550,8 +563,33 @@ internal static class StoryBibleChecks
                 };
                 window.EnqueueMcpPipelinePage(window.Document.DocumentId, window.Document.Pages[0], [], runClean: false, runFit: true);
                 await cancelStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                window.EnqueueMcpPipelinePage(window.Document.DocumentId, passPage, [], false, true);
+                var draining = queue.DrainAsync(new CancellationTokenSource(TimeSpan.FromSeconds(5)).Token);
                 window.CancelMcpPipeline();
-                await queue.DrainAsync(new CancellationTokenSource(TimeSpan.FromSeconds(5)).Token);
+                await draining;
+                queue.WorkOverride = null;
+                Check(queue.PendingCount == 0 && window.PipelineStatus(pipePage.Id) is null,
+                    "Cancellation must clear pending state.");
+
+                var chapter = ids35.Select(id => pipePage with
+                {
+                    Id = id, Texts = [pipeText with { Id = Guid.NewGuid() }]
+                }).ToArray();
+                window.Document.LoadProject([.. chapter], new StoryContext());
+                var countBefore = queue.CompletedCount;
+                queue.WorkOverride = (item, _) =>
+                {
+                    var text = item.ExpectedPage.Texts.Single();
+                    return Task.FromResult(new MainWindow.McpPipelineWorkResult([], [text],
+                        new Dictionary<Guid, double> { [text.Id] = 22 }));
+                };
+                foreach (var batch in chapter.Chunk(15))
+                    foreach (var page in batch)
+                        window.EnqueueMcpPipelinePage(window.Document.DocumentId, page, [page.Texts[0].Id], false, true);
+                await queue.DrainAsync(new CancellationTokenSource(TimeSpan.FromSeconds(15)).Token);
+                Check(queue.PendingCount == 0 && queue.CompletedCount == countBefore + 35 &&
+                    window.Document.Pages.All(p => p.Texts[0].FontSize == 22 && window.PipelineStatus(p.Id) is null),
+                    "All three windows must finish their background work.");
                 queue.WorkOverride = null;
             }
             finally

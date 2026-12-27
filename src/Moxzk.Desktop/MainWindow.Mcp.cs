@@ -26,7 +26,6 @@ public sealed partial class MainWindow
         Guid PageId,
         PageDocument ExpectedPage,
         string ArtworkHash,
-        long ExpectedRevision,
         IReadOnlySet<Guid> CreatedTextIds,
         bool RunClean,
         bool RunFit,
@@ -45,7 +44,33 @@ public sealed partial class MainWindow
         private Channel<McpPipelineWorkItem>? _channel;
         private Task? _workerTask;
         private CancellationTokenSource? _cts;
+        private readonly Dictionary<Guid, McpPipelineWorkItem> _latest = [];
+        private readonly HashSet<Guid> _failed = [];
         private int _pending;
+
+        public void ClearFailure(Guid pageId)
+        {
+            lock (_gate) _failed.Remove(pageId);
+        }
+
+        public string? Status(Guid pageId)
+        {
+            lock (_gate)
+                return _latest.ContainsKey(pageId) ? "pending" : _failed.Contains(pageId) ? "failed" : null;
+        }
+
+        private void Finish(McpPipelineWorkItem item, bool success)
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_latest.GetValueOrDefault(item.PageId), item))
+                {
+                    _latest.Remove(item.PageId);
+                    if (!success) _failed.Add(item.PageId);
+                }
+                Interlocked.Decrement(ref _pending);
+            }
+        }
         private int _completed;
         private int _skipped;
         private string? _lastError;
@@ -79,8 +104,10 @@ public sealed partial class MainWindow
                     var token = _cts.Token;
                     _workerTask = Task.Run(() => RunWorkerAsync(reader, token));
                 }
-                if (_channel.Writer.TryWrite(item))
-                    Interlocked.Increment(ref _pending);
+                if (!_channel.Writer.TryWrite(item)) throw new InvalidOperationException("คิว Clean/Fit ปิดแล้ว");
+                _latest[item.PageId] = item;
+                _failed.Remove(item.PageId);
+                Interlocked.Increment(ref _pending);
             }
         }
 
@@ -92,16 +119,13 @@ public sealed partial class MainWindow
             {
                 cts = _cts;
                 channel = _channel;
+                _latest.Clear();
+                _failed.Clear();
                 _cts = null;
                 _channel = null;
             }
             channel?.Writer.TryComplete();
             try { cts?.Cancel(); } catch (ObjectDisposedException) { }
-            while (channel is not null && channel.Reader.TryRead(out _))
-            {
-                Interlocked.Decrement(ref _pending);
-                Interlocked.Increment(ref _skipped);
-            }
             cts?.Dispose();
         }
 
@@ -113,8 +137,8 @@ public sealed partial class MainWindow
             {
                 worker = _workerTask;
                 channel = _channel;
-                if (channel is not null)
-                    channel.Writer.TryComplete();
+                channel?.Writer.TryComplete();
+                _channel = null;
             }
             if (worker is null) return;
             await worker.WaitAsync(token).ConfigureAwait(false);
@@ -126,6 +150,7 @@ public sealed partial class MainWindow
             {
                 await foreach (var item in reader.ReadAllAsync(token).ConfigureAwait(false))
                 {
+                    var success = false;
                     try
                     {
                         token.ThrowIfCancellationRequested();
@@ -141,12 +166,12 @@ public sealed partial class MainWindow
                             : await ComputeDefaultAsync(item, token).ConfigureAwait(false);
 
                         token.ThrowIfCancellationRequested();
-                        var applied = await Dispatcher.UIThread.InvokeAsync(() =>
+                        var applied = await CommitWhenIdleAsync(token, () =>
                         {
                             if (token.IsCancellationRequested || !CanApplyItem(item, out var currentPage))
                                 return false;
 
-                            var changed = false;
+                            var ok = true;
                             if (item.RunClean && result.Patches.Count > 0)
                             {
                                 var currentPatches = result.Patches
@@ -154,24 +179,30 @@ public sealed partial class MainWindow
                                     .ToArray();
                                 if (currentPatches.Length > 0 && _window.Document.TryApplyCleanBatch(currentPatches))
                                 {
-                                    changed = true;
                                     currentPage = _window.Document.Pages.First(p => p.Id == item.PageId);
-                                    item.Plan?.Advance(currentPage, WorkflowStep.Clean);
+                                    item.Plan?.Advance(currentPage);
                                 }
+                            }
+                            if (item.RunClean)
+                            {
+                                ok = !currentPage!.Regions.Any(r => LocalClean.NeedsClean(currentPage, r));
+                                if (ok) item.Plan?.Advance(currentPage, WorkflowStep.Clean);
                             }
                             if (item.RunFit && result.FitTargets.Count > 0 &&
                                 (result.FitSizes.Count > 0 || result.VerticalShifts is { Count: > 0 }))
                             {
                                 if (_window.Document.TryApplyWorkflowFit(item.PageId, result.FitTargets, result.FitSizes, result.VerticalShifts))
                                 {
-                                    changed = true;
                                     currentPage = _window.Document.Pages.First(p => p.Id == item.PageId);
-                                    item.Plan?.Advance(currentPage, WorkflowStep.Fit);
+                                    item.Plan?.Advance(currentPage);
                                 }
+                                else return false;
                             }
-                            return changed || (result.Patches.Count == 0 && result.FitSizes.Count == 0);
+                            if (item.RunFit && ok) item.Plan?.Advance(currentPage!, WorkflowStep.Fit);
+                            return ok;
                         });
 
+                        success = applied;
                         if (applied) Interlocked.Increment(ref _completed);
                         else Interlocked.Increment(ref _skipped);
                     }
@@ -187,23 +218,52 @@ public sealed partial class MainWindow
                     }
                     finally
                     {
-                        Interlocked.Decrement(ref _pending);
+                        Finish(item, success);
+                        if (item.Plan is not null && !token.IsCancellationRequested)
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                if (_window.AssistantPlan == item.Plan && !_window._closed)
+                                    _window.RefreshAssistantProgress();
+                            });
                     }
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally
+            {
+                // Cancellation can arrive after DrainAsync closed the writer. The worker
+                // still owns the reader and must retire every item left in that channel.
+                while (reader.TryRead(out var abandoned))
+                {
+                    Finish(abandoned, false);
+                    Interlocked.Increment(ref _skipped);
+                }
+            }
+        }
+
+        // OCR or a save on another page may briefly own the document. Keep the computed
+        // result until commits are safe, then revalidate the exact page on the UI thread.
+        private async Task<bool> CommitWhenIdleAsync(CancellationToken token, Func<bool> commit)
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                var applied = await Dispatcher.UIThread.InvokeAsync<bool?>(() =>
+                    _window._closed ? false : _window.McpIsBusyOrProcessing ? null : commit());
+                if (applied.HasValue) return applied.Value;
+                await Task.Delay(100, token).ConfigureAwait(false);
+            }
         }
 
         private bool CanApplyItem(McpPipelineWorkItem item, out PageDocument? currentPage)
         {
             currentPage = null;
             if (_window._closed || _window.Document.DocumentId != item.DocumentId) return false;
-            if (_window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(item.PageId)) return false;
+            if (_window.McpIsUserEditingSelectedPage(item.PageId)) return false;
             if (item.Plan is not null && _window.AssistantPlan != item.Plan) return false;
             currentPage = _window.Document.Pages.FirstOrDefault(p => p.Id == item.PageId);
             if (currentPage is null) return false;
             if (!ReferenceEquals(currentPage, item.ExpectedPage)) return false;
-            if (_window.Document.Revision != item.ExpectedRevision && !ReferenceEquals(currentPage, item.ExpectedPage)) return false;
             return string.Equals(ArtworkHash(currentPage), item.ArtworkHash, StringComparison.Ordinal);
         }
 
@@ -215,7 +275,7 @@ public sealed partial class MainWindow
             {
                 var regions = page.Regions
                     .Where(r => r.Kind != TextRegionKind.BackgroundText && LocalClean.NeedsClean(page, r))
-                    .ToArray();
+                    .OrderBy(r => r.Kind == TextRegionKind.Balloon).ToArray();
                 var projectedPatches = regions.Sum(r => Math.Max(1, LocalClean.GetTileBounds(page, r).Length));
                 if (page.Patches.Length + projectedPatches <= 128)
                 {
@@ -224,28 +284,9 @@ public sealed partial class MainWindow
                         token.ThrowIfCancellationRequested();
                         try
                         {
-                            if (LocalClean.GetTileBounds(page, region).Length > 1)
-                            {
-                                var tiled = await LocalClean.CleanRegionAutoAsync(page, region, token, includePreview: false).ConfigureAwait(false);
-                                var target = new CleanTarget(item.DocumentId, page, region);
-                                foreach (var tileResult in tiled)
-                                    patches.Add((target, tileResult.Patch));
-                                continue;
-                            }
-                            var area = await LocalClean.PrepareAsync(page, region, token).ConfigureAwait(false);
-                            using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token).ConfigureAwait(false);
-                            var mask = await CleanMaskSuggestion.CreateLocalAsync(area, region, token, areaBitmap).ConfigureAwait(false);
-                            if (areaBitmap is not null)
-                                await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, token), token).ConfigureAwait(false);
-                            if (!mask.Any(b => b != 0)) continue;
-                            var result = await LocalClean.GenerateForDetectedTextAsync(area, region, mask, token, includePreview: false, predecodedSource: areaBitmap).ConfigureAwait(false);
-                            if (region.Kind == TextRegionKind.Balloon)
-                                result = await Task.Run(() => ResidualInk.RepairDialogue(area, region, page, result, token, areaBitmap), token).ConfigureAwait(false);
-                            if (result.Backend != CleanBackend.FlatFill &&
-                                await Task.Run(() => ResidualInk.Damaged(area, region, result, token, areaBitmap), token).ConfigureAwait(false))
-                                continue;
-                            var patchTarget = new CleanTarget(item.DocumentId, page, region);
-                            patches.Add((patchTarget, result.Patch));
+                            var results = await LocalClean.CleanRegionAutoAsync(page, region, token, includePreview: false).ConfigureAwait(false);
+                            var target = new CleanTarget(item.DocumentId, page, region);
+                            foreach (var result in results) patches.Add((target, result.Patch));
                         }
                         catch (CleanException) { }
                     }
@@ -255,20 +296,12 @@ public sealed partial class MainWindow
             var fitTargets = item.RunFit
                 ? page.Texts.Where(t => item.CreatedTextIds.Count == 0 || item.CreatedTextIds.Contains(t.Id)).ToArray()
                 : [];
-            var fitSizes = new Dictionary<Guid, double>();
-            if (item.RunFit && fitTargets.Length > 0)
+            var cleaned = patches.Count == 0 ? page : page with
             {
-                await Task.Run(() =>
-                {
-                    foreach (var text in fitTargets)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (TextFitting.FontSizeToFit(text) is { } size && size < text.FontSize)
-                            fitSizes[text.Id] = size;
-                    }
-                }, token).ConfigureAwait(false);
-            }
-            return new McpPipelineWorkResult(patches, fitTargets, fitSizes);
+                Patches = page.Patches.AddRange(patches.Select(p => p.Patch))
+            };
+            var (sizes, shifts, _) = MeasureFit(cleaned, fitTargets, true, token);
+            return new McpPipelineWorkResult(patches, fitTargets, sizes, shifts);
         }
 
         public void Dispose()
@@ -282,6 +315,8 @@ public sealed partial class MainWindow
         }
     }
 
+    internal void ClearPipelineFailure(Guid pageId) => _mcpPipeline?.ClearFailure(pageId);
+    internal string? PipelineStatus(Guid pageId) => _mcpPipeline?.Status(pageId);
     internal McpBackgroundPipelineQueue McpPipeline => _mcpPipeline ??= new McpBackgroundPipelineQueue(this);
 
     internal void EnqueueMcpPipelinePage(Guid documentId, PageDocument committedPage, IEnumerable<Guid> createdTextIds,
@@ -293,7 +328,6 @@ public sealed partial class MainWindow
             committedPage.Id,
             committedPage,
             ArtworkHash(committedPage),
-            Document.Revision,
             createdTextIds.ToHashSet(),
             runClean,
             runFit,

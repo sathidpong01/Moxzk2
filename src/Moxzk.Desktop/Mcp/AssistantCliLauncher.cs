@@ -82,21 +82,7 @@ internal static class AssistantCliLauncher
         return Process.Start(BuildTerminalStartInfo(scriptPath, workDir, AssistantCliSetup.LocateWindowsTerminal(), title));
     }
 
-    private static string BuildLaunchScript(AssistantLaunchOptions options, string promptPath)
-    {
-        var workDir = Escape(options.WorkingDirectory);
-        var prompt = Escape(promptPath);
-        var cli = Escape(options.CliExecutablePath ?? "");
-        var modelId = string.IsNullOrWhiteSpace(options.ModelId) ? null : Escape(options.ModelId.Trim());
-        var effort = Escape(string.IsNullOrWhiteSpace(options.Effort) ? "medium" : options.Effort.Trim());
-        var title = Escape(string.IsNullOrWhiteSpace(options.ProjectTitle) ? "Moxzk" : options.ProjectTitle.Trim());
-        var runStart = options.RunId is { } runId
-            ? $"$env:MOXZK_ASSISTANT_RUN = '{runId}'\r\n$statePath = '{Escape(AssistantSession.StatePath(runId))}'\r\n[IO.File]::WriteAllText($statePath, [string]$PID)"
-            : "";
-        var runEnd = options.RunId.HasValue
-            ? "    $result = if ($completed) { 'done' } else { 'failed' }\r\n    [IO.File]::WriteAllText($statePath, $result)\r\n    Remove-Item Env:MOXZK_ASSISTANT_RUN -ErrorAction SilentlyContinue"
-            : "";
-        var install = !options.InstallFirst ? "" : $$"""
+    private static string InstallScript(AssistantLaunchOptions options) => !options.InstallFirst ? "" : $$"""
                 Write-Host 'กำลังติดตั้งโปรแกรมผู้ช่วยแปล (Antigravity CLI)…' -ForegroundColor Cyan
                 Write-Host 'หากระบบสอบถามสิทธิ์หรือการเชื่อมต่ออินเทอร์เน็ต กรุณากดอนุญาต' -ForegroundColor Gray
                 try {
@@ -144,6 +130,21 @@ internal static class AssistantCliLauncher
                     }
                 }
             """;
+
+    private static string BuildLaunchScript(AssistantLaunchOptions options, string promptPath)
+    {
+        var workDir = Escape(options.WorkingDirectory);
+        var prompt = Escape(promptPath);
+        var cli = Escape(options.CliExecutablePath ?? "");
+        var modelId = string.IsNullOrWhiteSpace(options.ModelId) ? null : Escape(options.ModelId.Trim());
+        var effort = Escape(string.IsNullOrWhiteSpace(options.Effort) ? "medium" : options.Effort.Trim());
+        var title = Escape(string.IsNullOrWhiteSpace(options.ProjectTitle) ? "Moxzk" : options.ProjectTitle.Trim());
+        var runStart = options.RunId is { } runId
+            ? $"$env:MOXZK_ASSISTANT_RUN = '{runId}'\r\n$statePath = '{Escape(AssistantSession.StatePath(runId))}'\r\n[IO.File]::WriteAllText($statePath, [string]$PID)"
+            : "";
+        var runEnd = options.RunId.HasValue
+            ? "    $result = if ($completed) { 'done' } else { 'failed' }\r\n    [IO.File]::WriteAllText($statePath, $result)\r\n    Remove-Item Env:MOXZK_ASSISTANT_RUN -ErrorAction SilentlyContinue"
+            : "";
         var invoke = modelId is not null
             ? $"    $modelArgs = @('--model', '{modelId}') + $baseArgs\r\n    & $agy @modelArgs"
             : "    & $agy @baseArgs";
@@ -159,7 +160,7 @@ internal static class AssistantCliLauncher
             $completed = $false
             try {
                 if ($workDir -and (Test-Path -LiteralPath $workDir)) { Set-Location -LiteralPath $workDir }
-            {{install}}
+            {{InstallScript(options)}}
                 if (-not $agy -or -not (Test-Path -LiteralPath $agy)) {
                     $cmd = Get-Command agy.exe, agy.cmd, agy -ErrorAction SilentlyContinue | Select-Object -First 1
                     if ($cmd) { $agy = $cmd.Source }
@@ -213,6 +214,7 @@ internal static class AssistantCliLauncher
             $completed = $false
             try {
                 if ($workDir -and (Test-Path -LiteralPath $workDir)) { Set-Location -LiteralPath $workDir }
+            {{InstallScript(options)}}
                 if (-not $agy -or -not (Test-Path -LiteralPath $agy)) {
                     $cmd = Get-Command agy.exe, agy.cmd, agy -ErrorAction SilentlyContinue | Select-Object -First 1
                     if ($cmd) { $agy = $cmd.Source }

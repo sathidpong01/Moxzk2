@@ -42,6 +42,19 @@ internal static class AutomationChecks
             if (input.ValueKind == JsonValueKind.Array) Images += input.EnumerateArray().Count(p => p.GetProperty("type").GetString() == "image");
             var prompt = input.ValueKind == JsonValueKind.String ? input.GetString()! : input[0].GetProperty("text").GetString()!;
             using var source = JsonDocument.Parse(prompt);
+            if (source.RootElement.TryGetProperty("pages", out var batch))
+            {
+                Translations++;
+                return CloudFixture.Raw(JsonSerializer.Serialize(new
+                {
+                    pages = batch.EnumerateArray().Reverse().Select(p => new
+                    {
+                        pageId = p.GetProperty("pageId").GetString(),
+                        translations = p.GetProperty("frames").EnumerateArray().Where(f => f.GetProperty("translate").GetBoolean())
+                            .Select(f => new { id = f.GetProperty("id").GetString(), text = "ชุด " + p.GetProperty("pageNumber").GetInt32() })
+                    })
+                }));
+            }
             if (source.RootElement.TryGetProperty("candidates", out var candidates))
                 return CloudFixture.Raw(JsonSerializer.Serialize(new { candidate_ids = candidates.EnumerateArray().Take(1).Select(c => Invalid ? Guid.NewGuid().ToString() : c.GetProperty("id").GetString()), unlocated = new[] { "Small lettering near the lower edge; draw a region manually." } }));
             if (source.RootElement.TryGetProperty("regions", out var regions))
@@ -236,6 +249,21 @@ internal static class AutomationChecks
             Check(window.Document.Pages[0].Texts.Length == 65 && window.Document.Story.Memories.Single().Summary.StartsWith("อ้างอิงต้นฉบับ", StringComparison.Ordinal),
                 "A missing chunk summary was accepted as complete page memory.");
             handler.OmitMemoryAt = 0;
+
+            var independent = Enumerable.Range(1, 3).Select(i => imported.Document with
+            {
+                Id = Guid.NewGuid(), Regions = [new(Guid.NewGuid(), 180, 10, 160, 80, "Source " + i)]
+            }).ToArray();
+            window = Open(independent[0]);
+            window.Document.LoadProject([.. independent], new StoryContext { Accumulate = false });
+            var beforeBatch = handler.Translations;
+            UiPump.Wait(window.StartAutomationAsync(independent.Select(p => p.Id).ToHashSet(),
+                WorkflowRecipe.TranslateOnly with { Fit = StepPolicy.Skip, Images = ImageInputMode.None }));
+            Check(handler.Translations == beforeBatch + 1 &&
+                window.Document.Pages.Select(p => p.Texts.Single().Text).SequenceEqual(["ชุด 1", "ชุด 2", "ชุด 3"]),
+                "Independent text pages must share one request and map reversed replies by page ID.");
+            window.Document.Undo();
+            Check(window.Document.Pages[2].Texts.IsEmpty && !window.Document.Pages[1].Texts.IsEmpty, "Batch Undo must be per page.");
 
             // Independent translation image control preserves accepted source.
             page = imported.Document with { Regions = [new(Guid.NewGuid(), 180, 10, 160, 80, "Accepted source")] }; window = Open(page);

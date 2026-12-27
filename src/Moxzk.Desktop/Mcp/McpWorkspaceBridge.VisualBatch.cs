@@ -168,7 +168,8 @@ public sealed partial class McpWorkspaceBridge
         if (!BatchPages(args, review, out var document, out var pages))
             return McpWireResponse.Failure($"ระบุ documentId และหน้า 1–{MaxBatchPages} หน้าที่ไม่ซ้ำกัน");
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
-            _window.Document.DocumentId, _window.Document.Pages, _window.McpImageRequestMiB));
+            _window.Document.DocumentId, _window.Document.Pages, _window.McpImageRequestMiB,
+            States: review ? pages.Keys.ToDictionary(id => id, _window.PipelineStatus) : null));
         if (snapshot.DocumentId != document || pages.Keys.Any(id => !snapshot.Pages.Any(p => p.Id == id)))
             return McpWireResponse.Failure("ไม่พบหน้าที่ขอในโปรเจกต์นี้");
         var blocks = new List<McpContentBlock>();
@@ -179,6 +180,15 @@ public sealed partial class McpWorkspaceBridge
         {
             token.ThrowIfCancellationRequested();
             var page = snapshot.Pages.First(p => p.Id == pageId);
+            var state = snapshot.States?[pageId];
+            if (review && state is null && _plan is { Mode: AssistantRunMode.Translate } &&
+                AssistantRunPlan.PendingFrameIds(document, page).Length > 0)
+                state = "pendingTranslation";
+            if (state is { } status)
+            {
+                blocks.AddRange(McpWireResponse.SuccessJson(new { pageId, status, retry = status == "pending" }).Content!);
+                continue;
+            }
             McpWireResponse reply;
             if (review)
             {
@@ -196,12 +206,12 @@ public sealed partial class McpWorkspaceBridge
             blocks.AddRange(reply.Content!);
         }
         token.ThrowIfCancellationRequested();
-        if (review && _plan is { Mode: AssistantRunMode.Polish } plan)
+        if (review && _plan is { } plan)
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (_window.AssistantPlan != plan || token.IsCancellationRequested) return;
                 foreach (var page in snapshot.Pages)
-                    if (pages.ContainsKey(page.Id)) plan.RecordRendered(page, flagged.Contains(page.Id));
+                    if (pages.ContainsKey(page.Id) && snapshot.States?[page.Id] is null) plan.RecordRendered(page, flagged.Contains(page.Id));
                 _window.RefreshAssistantProgress();
             });
         return McpWireResponse.SuccessBlocks([.. blocks]);

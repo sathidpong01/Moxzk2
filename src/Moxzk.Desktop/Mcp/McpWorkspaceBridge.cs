@@ -103,7 +103,8 @@ public sealed partial class McpWorkspaceBridge
     {
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
             DocumentId: _window.Document.DocumentId, ProjectName: _window.McpProjectName, SelectedPageId: _window.Document.SelectedPageId,
-            Language: _window.McpLanguage, IsProcessing: _window.McpIsBusyOrProcessing, Story: _window.Document.Story, Pages: _window.Document.Pages));
+            Language: _window.McpLanguage, IsProcessing: _window.McpIsBusyOrProcessing, Story: _window.Document.Story, Pages: _window.Document.Pages,
+            Reviews: _plan?.AwaitingReview.ToDictionary(id => id, id => _window.PipelineStatus(id) ?? "ready")));
         var pages = await Task.Run(() =>
         {
             var list = new List<object>(snapshot.Pages.Length);
@@ -115,6 +116,7 @@ public sealed partial class McpWorkspaceBridge
                 list.Add(new
                 {
                     pageId = page.Id, index = i + 1, name = page.Name, pixelWidth = page.PixelWidth, pixelHeight = page.PixelHeight,
+                    reviewState = snapshot.Reviews?.GetValueOrDefault(page.Id),
                     resumeAt = _plan?.StartSteps.TryGetValue(page.Id, out var start) == true
                         ? start == WorkflowStep.Read ? "ocr" : start.ToString().ToLowerInvariant()
                         : null,
@@ -739,7 +741,7 @@ public sealed partial class McpWorkspaceBridge
         bool Applied,
         Guid PageId,
         string? Error,
-        object? Payload);
+        object? Payload, bool Queued = false);
 
     private async Task<McpWireResponse> ApplyPageTranslationAsync(JsonElement? args, CancellationToken token)
     {
@@ -813,6 +815,7 @@ public sealed partial class McpWorkspaceBridge
         var appliedCount = 0;
         var failedCount = 0;
         var pendingReviewCount = 0;
+        var queuedPageIds = new List<Guid>();
 
         foreach (var entry in parsedItems)
         {
@@ -830,6 +833,7 @@ public sealed partial class McpWorkspaceBridge
             {
                 if (_plan?.Recipe.Translate == StepPolicy.Review) pendingReviewCount++;
                 else appliedCount++;
+                if (outcome.Queued) queuedPageIds.Add(entry.PageId);
                 results.Add(outcome.Payload);
             }
             else
@@ -874,7 +878,8 @@ public sealed partial class McpWorkspaceBridge
             totalRequested = parsedItems.Count,
             storyBibleUpdated,
             storyBibleChars,
-            pipelineQueued = enqueuePipeline && appliedCount > 0 && _plan?.Recipe.Translate != StepPolicy.Review,
+            pipelineQueued = queuedPageIds.Count > 0,
+            queuedPageIds,
             results
         });
     }
@@ -1076,6 +1081,7 @@ public sealed partial class McpWorkspaceBridge
         if (prepared is null)
             return new(false, pageId, "ไม่สามารถจับคู่กรอบคำแปลกับข้อมูลหน้าปัจจุบันได้", null);
 
+        var queued = false;
         // Step 3: Apply atomically as 1 Undo step on UI thread with strict live-edit guard.
         var applyResult = await Dispatcher.UIThread.InvokeAsync<(string? Error, PageDocument? UpdatedPage)>(() =>
         {
@@ -1120,12 +1126,16 @@ public sealed partial class McpWorkspaceBridge
                 createdIds.Add(created.Id);
             }
             if (createdIds.Count > 0) _plan?.TrackCreatedTexts(createdIds);
-            if (enqueuePipeline)
+            if (enqueuePipeline && AssistantRunPlan.PendingFrameIds(documentId, afterPage).Length == 0)
             {
-                var runClean = _plan is null || _plan.Recipe.Clean == StepPolicy.Automatic;
-                var runFit = _plan is null || (_plan.Recipe.Fit == StepPolicy.Automatic && _plan.Recipe.Clean != StepPolicy.Review);
-                if (runClean || runFit)
+                var runClean = _plan?.Allows(afterPage, WorkflowStep.Clean) ?? true;
+                var runFit = _plan?.Allows(afterPage, WorkflowStep.Fit) ?? true;
+                queued = runClean || runFit;
+                if (queued)
+                {
                     _window.EnqueueMcpPipelinePage(documentId, afterPage, createdIds, runClean, runFit, _plan);
+                    _plan?.AwaitingReview.Add(pageId);
+                }
             }
             return (null, afterPage);
         });
@@ -1207,6 +1217,7 @@ public sealed partial class McpWorkspaceBridge
         {
             applied = true,
             pageId = updatedPage.Id,
+            pipelineQueued = queued,
             translatedCount = prepared.Count,
             pendingFrameIds = AssistantRunPlan.PendingFrameIds(documentId, updatedPage),
             preservedArtwork = prepared.Where(o => o.PreserveArtwork).Select(o => o.Target.RegionId).ToArray(),
@@ -1216,7 +1227,7 @@ public sealed partial class McpWorkspaceBridge
             overflowingFrames = layoutReport.Overflows,
             collidingFrames = layoutReport.Collisions,
             smallFontFrames = layoutReport.SmallFonts
-        });
+        }, queued);
     }
 
     private async Task<McpWireResponse> RunLocalStepAsync(JsonElement? args, CancellationToken token)
@@ -1290,9 +1301,17 @@ public sealed partial class McpWorkspaceBridge
 
             if (_window.AssistantPlan != _plan || _plan is not null && (scope != "pages" || _plan.ReviewRun is not null))
                 return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty, 0);
+            if (step is WorkflowStep.Clean or WorkflowStep.Fit)
+            {
+                foreach (var id in targetPages.Where(id => _window.PipelineStatus(id) == "pending").ToArray())
+                {
+                    targetPages.Remove(id);
+                    deferredPages.Add(new { pageId = id, reason = "pipelinePending" });
+                }
+                if (targetPages.Count == 0) return (null, null, _window.Document.Pages, 0);
+            }
             if (_plan is not null)
             {
-                // Only an unfinished translation is recoverable. Validate all permissions before starting any job.
                 foreach (var page in _window.Document.Pages.Where(p => targetPages.Contains(p.Id)))
                 {
                     if (!_plan.Allows(page, step, out var pendingFrameIds))
@@ -1321,7 +1340,12 @@ public sealed partial class McpWorkspaceBridge
                     foreach (var job in run.Jobs.Where(j => j.State == WorkflowJobState.Applied ||
                         j.State == WorkflowJobState.Skipped && j.Error == WorkflowRun.NoInputError))
                         if (_window.Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is { } page)
+                        {
                             _plan.Advance(page, step);
+                            if (step is WorkflowStep.Clean or WorkflowStep.Fit &&
+                                !page.Regions.Any(r => LocalClean.NeedsClean(page, r)))
+                                _window.ClearPipelineFailure(page.Id);
+                        }
                 return (null, run, _window.Document.Pages, elapsedMs);
             }
             catch (OperationCanceledException)
@@ -1395,7 +1419,7 @@ public sealed partial class McpWorkspaceBridge
                 backends,
                 deferredPages,
                 nextAction = deferredPages.Count == 0 ? null :
-                    "ตรวจภาพและดึง packet ใหม่เฉพาะหน้าที่ค้าง แก้ pendingFrameIds แล้วลองขั้นตอนนี้ซ้ำเฉพาะหน้าเหล่านั้น หากยังติดให้ทำชุดถัดไปต่อ",
+                    "ข้าม pipelinePending ไปทำหน้าอื่น ตรวจภาพและดึง packet ใหม่เฉพาะหน้าที่ค้าง แก้ pendingFrameIds แล้วลองขั้นตอนนี้ซ้ำเฉพาะหน้าเหล่านั้น หากยังติดให้ทำชุดถัดไปต่อ",
                 processedPageIds = jobs.Select(j => j.PageId).Distinct().ToArray(),
                 appliedCount = jobs.Count(j => j.State == WorkflowJobState.Applied),
                 skippedCount = jobs.Count(j => j.State == WorkflowJobState.Skipped),

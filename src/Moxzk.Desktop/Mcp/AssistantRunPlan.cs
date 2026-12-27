@@ -46,12 +46,15 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     private readonly HashSet<(Guid, WorkflowStep)> _finished = [];
     private readonly HashSet<Guid> _createdTextIds = [];
     private readonly HashSet<Guid> _repairedPages = [];
+    public HashSet<Guid> AwaitingReview { get; } = [];
     private readonly HashSet<Guid> _rendered = [];
     private readonly HashSet<Guid> _flagged = [];
 
     public void RecordRendered(PageDocument page, bool needsReview)
     {
-        if (Mode != AssistantRunMode.Polish || !Current(page)) return;
+        if (!Current(page)) return;
+        AwaitingReview.Remove(page.Id);
+        if (Mode != AssistantRunMode.Polish) return;
         _rendered.Add(page.Id);
         if (needsReview) _flagged.Add(page.Id);
         else _flagged.Remove(page.Id);

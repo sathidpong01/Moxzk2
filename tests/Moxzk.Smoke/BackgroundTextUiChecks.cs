@@ -28,17 +28,6 @@ internal static class BackgroundTextUiChecks
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static string? FindFixturePath()
-    {
-        string[] candidates =
-        [
-            Path.GetFullPath(Path.Combine("tests", "27-12-69-1.mzk")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "tests", "27-12-69-1.mzk")),
-            @"D:\Project\Moxzk Avalonia\tests\27-12-69-1.mzk"
-        ];
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
     public static void Run(string artifactsDir)
     {
         Directory.CreateDirectory(artifactsDir);
@@ -56,10 +45,10 @@ internal static class BackgroundTextUiChecks
             window.Show();
             try
             {
-                var fixture = FindFixturePath();
+                var fixture = CleanPhase1Checks.ResolveChapterFixture();
                 if (fixture is not null)
                 {
-                    var tempCopy = Path.Combine(tempRoot, "27-12-69-1-copy.mzk");
+                    var tempCopy = Path.Combine(tempRoot, "chapter-copy.mzk");
                     File.Copy(fixture, tempCopy, overwrite: true);
                     var project = UiPump.Wait(ProjectFile.LoadAsync(tempCopy));
                     window.Document.LoadProject(project.Pages, project.Story, workflow: project.Workflow, dialogue: project.Dialogue);
@@ -68,7 +57,7 @@ internal static class BackgroundTextUiChecks
                 }
                 else
                 {
-                    Console.WriteLine("Fixture tests/27-12-69-1.mzk not found; running synthetic BackgroundText UI checks.");
+                    Console.WriteLine("MOXZK_PHASE1_MZK not set; running synthetic BackgroundText UI checks.");
                     VerifySynthetic(window, artifactsDir);
                 }
                 Console.WriteLine("PASS: BackgroundText Canvas dashed outline, Inspector badge, restore action, Undo/Redo, and guided count summary.");
@@ -90,7 +79,7 @@ internal static class BackgroundTextUiChecks
         var summaryBefore = MainWindow.CountRegionStatuses(window.Document.Pages);
         var summaryTextBefore = MainWindow.FormatRegionStatusSummary(summaryBefore);
         Console.WriteLine($"Region summary before restore: {summaryTextBefore}");
-        Check(summaryBefore.Preserved > 0, "Expected BackgroundText regions in 27-12-69-1.mzk.");
+        Check(summaryBefore.Preserved > 0, "Expected BackgroundText regions in the configured fixture.");
         Check(summaryTextBefore.Contains($"เก็บภาพต้นฉบับ {summaryBefore.Preserved} กรอบ", StringComparison.Ordinal),
             "Guided summary missing preserved count: " + summaryTextBefore);
         Check(summaryTextBefore.Contains("แปลสำเร็จ", StringComparison.Ordinal),

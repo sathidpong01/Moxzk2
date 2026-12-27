@@ -273,7 +273,7 @@ public sealed partial class MainWindow
     internal bool MatchAssistant(Guid? id)
     {
         if (_assistantSession is not { } session) return id is null;
-        if (id != session.Plan.Id || Document.DocumentId != session.Plan.DocumentId) return false;
+        if (session.Draining || id != session.Plan.Id || Document.DocumentId != session.Plan.DocumentId) return false;
         if (!session.Connected) { session.Connected = true; RefreshGuidedWorkflow(); }
         return true;
     }
@@ -349,7 +349,8 @@ public sealed partial class MainWindow
         foreach (var page in Document.Pages)
         {
             if (!ids.Contains(page.Id)) continue;
-            if (AssistantNextStep(page, recipe) is not null) return true;
+            if (PipelineStatus(page.Id) is not null || AssistantNextStep(page, recipe) is not null ||
+                recipe.Clean == StepPolicy.Automatic && page.Regions.Any(r => Cleaning.LocalClean.NeedsClean(page, r))) return true;
             if (plan.StartSteps.TryGetValue(page.Id, out var start) && start >= WorkflowStep.Clean &&
                 plan.Allows(page, start)) return true;
         }
@@ -363,6 +364,11 @@ public sealed partial class MainWindow
             await Task.Delay(750);
             if (session != _assistantSession || _closed) return;
             if (await Task.Run(session.Poll) || _mcpBusy) continue;
+            if (session != _assistantSession || _closed) return;
+            // Stop accepting new MCP requests, but retain the plan until local results are committed.
+            session.Draining = true;
+            RefreshGuidedWorkflow();
+            await DrainMcpPipelineAsync();
             if (session != _assistantSession || _closed) return;
             _assistantSession = null;
             try { File.Delete(AssistantSession.StatePath(session.Plan.Id)); }
@@ -379,6 +385,14 @@ public sealed partial class MainWindow
             RefreshGuidedWorkflow();
             var flagged = polish ? session.Plan.Flagged(Document.Pages) : 0;
             var details = polish ? $"ตรวจอัตโนมัติ {session.Plan.Reviewed(Document.Pages)}/{session.Plan.PageIds.Length} หน้า · ปรับแล้ว {session.Plan.Adjusted(Document.Pages)} หน้า · ควรตรวจซ้ำ {flagged} หน้า" : "";
+            if (!polish && session.Plan.AwaitingReview.Count > 0)
+            {
+                var remaining = Document.Pages.Select((p, index) => (p.Id, Number: index + 1))
+                    .Where(p => session.Plan.AwaitingReview.Contains(p.Id)).Select(p => p.Number).ToArray();
+                if (remaining.Length > 0)
+                    details = $"ยังไม่ได้ตรวจภาพ {remaining.Length} หน้า · หน้า {string.Join(", ", remaining.Take(12))}" +
+                        (remaining.Length > 12 ? " …" : "");
+            }
             Notify(ToastActivity.Translate, failed || flagged > 0 || polish && (session.ClosedByUser || pending)
                 ? ToastKind.Warning : ToastKind.Information, outcome, details);
         }

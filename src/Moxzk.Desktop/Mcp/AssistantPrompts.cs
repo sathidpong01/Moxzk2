@@ -63,9 +63,10 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
             sb.AppendLine($"{stepNum++}. เตรียมกรอบและอ่านให้ครบทุกหน้าก่อนส่งร่างแปล ส่งครบทุกกรอบต่อหน้าในครั้งเดียว เมื่อ `pendingReview` เป็นจริงให้รอผู้ใช้ยืนยันบน Canvas");
         else
         {
-            if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine($"   - เรียก `run_local_step` step `clean` ตาม pageIds ที่แปลแล้ว");
+            sb.AppendLine(PipelineInstructions);
+            if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine($"   - เรียก `run_local_step` step `clean` เฉพาะหน้าที่ไม่ได้เข้าคิวและยังค้างขั้นนี้");
             if (recipe.Fit == StepPolicy.Automatic && recipe.Clean != StepPolicy.Review)
-                sb.AppendLine($"   - เรียก `run_local_step` step `fit` ตาม pageIds ที่แปลแล้ว");
+                sb.AppendLine($"   - เรียก `run_local_step` step `fit` เฉพาะหน้าที่ไม่ได้เข้าคิวและยังค้างขั้นนี้");
             sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–{McpProtocol.BatchPages} หน้า ใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) ตรวจทุกจุดที่ `dialogueReviewRequired` รวมกรอบที่ไม่อยู่ในภาพชุดแรก หากพบปัญหาที่ยืนยันแล้ว (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak` หรือความคมชัดต่ำบน `complexBackground`) ให้เรียก `adjust_lettering` แก้ได้ 1 รอบต่อหน้าเฉพาะหน้าที่พบปัญหา (เฉพาะกรอบที่สร้างในรอบนี้) แล้วเรียก `review_rendered_pages` ซ้ำเฉพาะหน้าที่แก้");
             if (recipe.Translate == StepPolicy.Automatic && pageIds.Count > 0)
                 sb.AppendLine($"   - หลังตรวจแต่ละชุด ถ้ายังมีหน้าที่ยังไม่ได้ทำ ให้เริ่มชุดถัดไปทันทีตั้งแต่ข้อ 1 แม้มีจุด QA ให้เก็บไว้ ห้ามหยุดเพื่อสรุปรายชุด เคารพคำสั่งหยุดและ `pendingReview` ก่อนจบตรวจยอดกับ `get_project_overview` ให้ครบ {pageIds.Count} หน้า แยกสำเร็จ ไม่มีบทพูด ติดขัด และยังไม่ได้ทำ");
@@ -74,6 +75,12 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         sb.Append($"{stepNum}. ห้ามลบหน้าหรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }
+
+    private const string PipelineInstructions =
+        "ตรวจ pipelineQueued และ queuedPageIds รายหน้า ห้ามสั่ง Clean/Fit ซ้ำกับคิวเบื้องหลัง " +
+        "review_rendered_pages ส่งภาพเฉพาะหน้าที่พร้อม ถ้า status=pending ให้ทำหน้าอื่นต่อทันที ไม่วนรอ " +
+        "หาก failed ให้บันทึกปัญหา ก่อนจบชุดดู get_project_overview ตรวจ reviewState=ready ที่ค้างในรอบนี้ด้วย review_rendered_pages เท่านั้น " +
+        "ตรวจยอดกรอบค้างของชุดนี้ ทำต่อเฉพาะที่ยังขาด และรายงานหน้าที่ติดขัดแยกจากหน้าที่เสร็จ";
 
     internal IReadOnlyList<string> BuildStatelessWindowPrompts(
         string scopeLabel,
@@ -100,12 +107,13 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         var sb = new StringBuilder();
         sb.AppendLine($"แปลมังงะโปรเจกต์ \"{projectName}\" (หน้าต่างอิสระชุดที่ {windowIndex}/{totalWindows}) ผ่าน MCP `moxzk` ตามกติกา `moxzk-translator`");
         sb.AppendLine($"- documentId: {document.DocumentId}");
-        sb.AppendLine($"- ขอบเขตทั้งหมด: {scopeLabel} · ชุดนี้รับผิดชอบเฉพาะ {windowPageIds.Count} หน้าด้านล่าง (ห้ามโหลดภาพจากชุดอื่น)");
+        sb.AppendLine($"- ขอบเขตทั้งหมด: {scopeLabel} · ชุดนี้รับผิดชอบเฉพาะ {windowPageIds.Count} หน้าด้านล่าง (ห้ามแปลข้ามชุด ใช้ได้เฉพาะ review_rendered_pages สำหรับหน้าพร้อมตรวจจากชุดก่อนในรอบนี้)");
         AppendPages(sb, windowPageIds, "ทำในชุดนี้");
         sb.AppendLine();
         sb.AppendLine("ขั้นตอน (บริบทหน้าต่างใหม่ — ไม่สะสมภาพข้ามชุด):");
         var stepNum = 1;
         sb.AppendLine($"{stepNum++}. เรียก `get_project_overview` และ `get_story_context` เพื่ออ่าน `notes`, `glossary` ของเจ้าของเรื่อง และ `storyBible` ล่าสุด (เจ้าของเรื่องมีสิทธิ์เหนือกว่าเสมอ)");
+        sb.AppendLine("เริ่มตาม resumeAt รายหน้า ข้ามขั้นก่อนหน้าเสมอ clean/fit ทำเฉพาะ run_local_step ที่เหลือตามลำดับ ไม่ดึง packet ไม่แก้ OCR ไม่แปลซ้ำ ส่วน translate แปลเฉพาะกรอบค้าง");
         if (!isLocalPrepped)
         {
             if (recipe.Detect == StepPolicy.Automatic)
@@ -113,14 +121,14 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
             if (recipe.Read == StepPolicy.Automatic)
                 sb.AppendLine("   - เรียก `run_local_step` step `ocr` เฉพาะหน้าที่มีกรอบว่างในชุดนี้");
         }
-        sb.AppendLine($"{stepNum++}. เรียก `get_pages_translation_packet` ด้วย `pageIds` ของชุดนี้ (เพดาน ~{McpProtocol.BatchMaxFrames} กรอบ · หาก `batchTruncated=true` ให้ดึง `deferredPageIds` ต่อ) ระบบจะแนบ `thaiGuidance`, `storyBible` และ `neighboringDialogue` (2 หน้าก่อนหน้า) เสมอแม้ส่ง `compact: true`");
+        sb.AppendLine($"{stepNum++}. เรียก `get_pages_translation_packet` ด้วย `pageIds` เฉพาะหน้าที่รอแปลของชุดนี้ (เพดาน ~{McpProtocol.BatchMaxFrames} กรอบ · หาก `batchTruncated=true` ให้ดึง `deferredPageIds` ต่อ) ระบบจะแนบ `thaiGuidance`, `storyBible` และ `neighboringDialogue` (2 หน้าก่อนหน้า) เสมอแม้ส่ง `compact: true`");
         if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
             sb.AppendLine($"{stepNum++}. ตรวจ `visualReview` ด้วย `get_pages_visual_context` / `get_visual_context` และดูภาพเต็มทุกหน้าเพื่อหาบทพูดตกหล่นหรือคอลัมน์แนวตั้งที่อาจหายไป แก้กรอบ/OCR ด้วย `apply_visual_review` (รวม `regionId=new` พร้อม bounds พิกเซลต้นฉบับสำหรับบทพูดที่เห็นชัดว่าตกหล่น, `mergeRegions`, `preserveArtwork`, `deleteRegion`) หรือ `update_source_text` ก่อนแปล");
         sb.AppendLine($"{stepNum++}. แปลไทยเป็นธรรมชาติทั้งชุด แล้วส่ง `apply_pages_translation` พร้อม `sourceStamp`, `packetStamp`, `memory` และ **`storyBible`** ที่อัปเดตตัวละคร (`characters`), ฉากและโครงเรื่องย่อ (`settingAndArcs`), และศัพท์ใหม่ (`glossary`) รวม ≤4,000 ตัวอักษร เพื่อให้หน้าต่างชุดถัดไปรับบริบทต่อได้ครบถ้วน");
         if (recipe.Translate == StepPolicy.Review)
             sb.AppendLine($"{stepNum++}. เมื่อ `pendingReview=true` ให้หยุดรอผู้ใช้ตรวจบน Canvas");
         else
-            sb.AppendLine($"{stepNum++}. หาก `pipelineQueued=true` ระบบจะทำ Clean+Fit เบื้องหลังให้เอง จากนั้นตรวจ `review_rendered_pages` เฉพาะหน้าที่แก้/แปลในชุดนี้ (สถานะ `pass` จะไม่แนบภาพเพื่อลดขนาด) แล้วจบหน้าต่างนี้ทันทีเพื่อให้ระบบเปิดหน้าต่างถัดไปอย่างสะอาด");
+            sb.AppendLine($"{stepNum++}. {PipelineInstructions} ส่งต่อหน้าที่ pending ให้ชุดถัดไปโดยไม่รอ");
         sb.Append($"{stepNum}. ห้ามทำเกินขอบเขตชุดนี้ ห้ามลบหน้า หรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }
