@@ -243,7 +243,9 @@ public sealed partial class McpWorkspaceBridge
                 page.Regions.Any(r => r.Id == i.RegionId && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside)),
             columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops
         };
-        if (rows.Length == 0) return (McpWireResponse.SuccessJson(meta), false);
+        // Manually placed text can collide without a source region to crop.
+        var needsReview = collisions.Length > 0 || issues.Any(i => i.Severity != "info");
+        if (rows.Length == 0) return (McpWireResponse.SuccessJson(meta), needsReview);
         using var final = await RenderOverlayAsync(page, token).ConfigureAwait(false);
         const int cell = 300;
         using var sheet = new SKBitmap(cell * 3, cell * rows.Length);
@@ -271,6 +273,6 @@ public sealed partial class McpWorkspaceBridge
         var (bytes, _, _) = EncodeImageWithinBudget(sheet, sheet.Width, budget, SKEncodedImageFormat.Png, 100, token);
         if (bytes == null) return (McpWireResponse.Failure("ภาพตรวจใหญ่เกินไป · ลดจำนวนหน้า"), true);
         return (McpWireResponse.SuccessBlocks(new("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
-            new("text", Text: JsonSerializer.Serialize(meta, McpProtocol.PayloadJson))), issues.Any(i => i.Severity != "info"));
+            new("text", Text: JsonSerializer.Serialize(meta, McpProtocol.PayloadJson))), needsReview);
     }
 }

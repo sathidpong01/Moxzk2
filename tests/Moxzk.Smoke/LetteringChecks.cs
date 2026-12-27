@@ -1109,6 +1109,8 @@ internal static class LetteringChecks
             "ExpandProtectedTerms failed to attach Thai honorific suffixes.");
         var splitSample = new TextObject(Guid.NewGuid(), 0, 0, 140, 200, Text: "ก่อนฮานากิ\nคุงจะมา", FontSize: 28);
         Check(McpLettering.SplitsTerm(splitSample, ["ฮานากิ"]), "SplitsTerm missed a broken name+honorific.");
+        Check(McpLettering.SplitsTerm(splitSample with { Text = "ฮานากิ\u2028คุง" }, ["ฮานากิ"]),
+            "Unicode line separator hid a split honorific.");
         var intactSample = splitSample with { Text = "ก่อน\nฮานากิคุง\nจะมา" };
         Check(!McpLettering.SplitsTerm(intactSample, ["ฮานากิ"]), "SplitsTerm falsely flagged an intact name+honorific.");
         // Manual line break must remain verbatim when calling ReflowAsync.

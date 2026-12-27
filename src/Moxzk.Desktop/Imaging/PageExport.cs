@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Threading.Channels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -84,14 +83,31 @@ public static class PageExport
         return Task.Run(() => AtomicFile.WriteAsync(path, async (stream, token) =>
         {
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
-            using var slots = new SemaphoreSlim(windowSize, windowSize);
-            var channel = Channel.CreateBounded<(int Index, Task<byte[]> EncodeTask)>(
-                new BoundedChannelOptions(windowSize) { SingleWriter = true, SingleReader = true });
-            var consumer = Task.Run(async () =>
+            // Keep encoders parallel, but give the archive a single ordered writer.
+            var pending = new Queue<Task<byte[]>>(windowSize);
+            try
             {
-                await foreach (var (i, encodeTask) in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
+                for (int i = 0, next = 0; i < pages.Length; i++)
                 {
-                    var encoded = await encodeTask.ConfigureAwait(false);
+                    while (next < pages.Length && pending.Count < windowSize)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var snapshot = pages[next++];
+                        using var source = artwork is null ? ImageImport.DecodeArtwork(snapshot) : null;
+                        var (pixels, width, height, byteLength) = await Dispatcher.UIThread.InvokeAsync(() =>
+                        {
+                            using var rendered = RenderForExport(snapshot, source ?? artwork![snapshot.Id]);
+                            return CopyPixelsRented(rendered);
+                        });
+                        // Even on cancellation the delegate must run to return the rented buffer.
+                        pending.Enqueue(Task.Run(() =>
+                        {
+                            try { return EncodeRented(pixels, width, height, byteLength, format, webpQuality, token); }
+                            finally { ArrayPool<byte>.Shared.Return(pixels); }
+                        }));
+                    }
+                    var encoded = await pending.Dequeue().ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
                     var page = pages[i];
                     var name = Path.GetFileNameWithoutExtension(page.Name);
                     name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');
@@ -100,60 +116,13 @@ public static class PageExport
                     await using var entry = archive.CreateEntry($"{number:D4}-{(name.Length == 0 ? "page" : name)}{extension}", CompressionLevel.NoCompression).Open();
                     await entry.WriteAsync(encoded, token).ConfigureAwait(false);
                 }
-            }, token);
-
-            Exception? producerError = null;
-            try
-            {
-                for (var i = 0; i < pages.Length; i++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    await slots.WaitAsync(token).ConfigureAwait(false);
-                    var page = pages[i];
-                    byte[] pixels;
-                    int width, height, byteLength;
-                    try
-                    {
-                        using var source = artwork is null ? ImageImport.DecodeArtwork(page) : null;
-                        (pixels, width, height, byteLength) = await Dispatcher.UIThread.InvokeAsync(() =>
-                        {
-                            using var rendered = RenderForExport(page, source ?? artwork![page.Id]);
-                            return CopyPixelsRented(rendered);
-                        });
-                    }
-                    catch
-                    {
-                        slots.Release();
-                        throw;
-                    }
-                    var encodeTask = Task.Run(() =>
-                    {
-                        try { return EncodeRented(pixels, width, height, byteLength, format, webpQuality, token); }
-                        finally
-                        {
-                            ArrayPool<byte>.Shared.Return(pixels);
-                            slots.Release();
-                        }
-                    });
-                    await channel.Writer.WriteAsync((i, encodeTask), token).ConfigureAwait(false);
-                }
-                channel.Writer.TryComplete();
             }
-            catch (Exception ex)
+            catch
             {
-                producerError = ex;
-                channel.Writer.TryComplete(ex);
+                // Observe all outstanding encoders without masking the original failure.
+                try { await Task.WhenAll(pending).ConfigureAwait(false); } catch { }
+                throw;
             }
-
-            try { await consumer.ConfigureAwait(false); }
-            catch when (producerError is not null) { }
-
-            // Drain any remaining queued tasks on cancellation/error so rented buffers are always returned.
-            while (channel.Reader.TryRead(out var leftover))
-                try { await leftover.EncodeTask.ConfigureAwait(false); } catch { }
-
-            if (producerError is not null)
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(producerError).Throw();
         }, cancellationToken), cancellationToken);
     }
 

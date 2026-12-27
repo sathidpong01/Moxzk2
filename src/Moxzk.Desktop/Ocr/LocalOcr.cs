@@ -37,7 +37,6 @@ public static class LocalOcr
         RecognizerCache.Dispose();
         OcrScriptClassifier.ReleaseResources();
         JapaneseOcr.ReleaseResources();
-        ChineseVerticalOcr.ReleaseResources();
         OneOcr.Stop();
     }
     public static Task<OcrSuggestion> ReadAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, false, cancellationToken);

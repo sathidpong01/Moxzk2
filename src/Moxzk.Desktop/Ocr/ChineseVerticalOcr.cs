@@ -7,8 +7,6 @@ namespace Moxzk.Desktop.Ocr;
 
 internal static class ChineseVerticalOcr
 {
-    internal static void ReleaseResources() { }
-
     internal static bool CanRetry(SKBitmap crop, TextRegionKind kind, ScriptGuess script, string text, OcrResult? paddle)
     {
         if (text.Any(JapaneseOcr.IsKana) || !IsTallCrop(crop, .85))

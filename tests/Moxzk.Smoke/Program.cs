@@ -297,6 +297,11 @@ png.Position = 0;
 var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
 png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+if (args is ["--project-checks"])
+{
+    ProjectChecks.Run(first, second);
+    return;
+}
 if (args is ["--package", var packageArtifacts])
 {
     var directory = Path.GetFullPath(packageArtifacts); Directory.CreateDirectory(directory);

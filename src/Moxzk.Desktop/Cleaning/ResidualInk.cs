@@ -139,22 +139,19 @@ internal static class ResidualInk
 
     internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token, SKBitmap? predecodedSource = null)
     {
-        using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+        token.ThrowIfCancellationRequested();
+        using var decoded = predecodedSource is null ? Decode(area.Image) : null;
         var before = predecodedSource ?? decoded!;
-        if (result.Preview.Length > 0)
-        {
-            using var after = SkiaBuffers.DecodeBitmap(result.Preview)!;
-            return Damaged(before, after, region, area.X, area.Y, token);
-        }
-        using var composed = new SKBitmap(before.Width, before.Height);
-        using (var canvas = new SKCanvas(composed))
-        {
-            canvas.DrawBitmap(before, 0, 0);
-            using var patch = SkiaBuffers.DecodeBitmap(result.Patch.Image)!;
-            canvas.DrawBitmap(patch, result.Patch.X - area.X, result.Patch.Y - area.Y);
-        }
-        return Damaged(before, composed, region, area.X, area.Y, token);
+        using var patch = result.Preview.Length == 0 ? Decode(result.Patch.Image) : null;
+        using var after = patch is null ? Decode(result.Preview) :
+            LocalClean.Composite(before, patch, result.Patch.X - area.X, result.Patch.Y - area.Y);
+        if (before.Width != after.Width || before.Height != after.Height)
+            throw new CleanException("ขนาดภาพตรวจหลังลบไม่ตรงกับต้นฉบับ");
+        return Damaged(before, after, region, area.X, area.Y, token);
     }
+
+    private static SKBitmap Decode(ReadOnlyMemory<byte> bytes) =>
+        SkiaBuffers.DecodeBitmap(bytes) ?? throw new CleanException("เปิดภาพตรวจหลังลบไม่ได้");
 
     // Repeated new dark streaks on a dotted field indicate a failed reconstruction.
     internal static bool Damaged(SKBitmap before, SKBitmap after, SourceRegion r, int dx, int dy, CancellationToken token)
@@ -193,8 +190,8 @@ internal static class ResidualInk
     // covered by both masks where the first patch already produced flat white.
     internal static CleanResult MergeOverlap(CleanArea area, CleanResult result, CleanPatch previous, CancellationToken token)
     {
-        using var prior = SKBitmap.Decode(previous.Image.Span);
-        using var patch = SKBitmap.Decode(result.Patch.Image.Span);
+        using var prior = Decode(previous.Image);
+        using var patch = Decode(result.Patch.Image);
         var priorBgra = SkiaBuffers.BgraSpan(prior);
         var priorRow = prior.RowBytes;
         var patchBgra = SkiaBuffers.WritableBgraSpan(patch);
@@ -215,16 +212,21 @@ internal static class ResidualInk
             }
         }
         if (!changed) return result;
-        using var original = SKBitmap.Decode(area.Image);
-        using (var canvas = new SKCanvas(original)) canvas.DrawBitmap(prior, -dx, -dy);
-        return LocalClean.CreateResult(area, original, patch) with
+        using var original = result.Preview.Length == 0 ? null : Decode(area.Image);
+        if (original is not null)
+        {
+            using var canvas = new SKCanvas(original);
+            canvas.DrawBitmap(prior, -dx, -dy);
+        }
+        return (original is null ? LocalClean.EncodeResult(area, patch, null) : LocalClean.CreateResult(area, original, patch)) with
             { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu };
     }
 
     // One local pass on the new patch only. Keep connected contours and non-white artwork.
     internal static CleanResult RepairDialogue(CleanArea area, SourceRegion r, PageDocument page,
-        CleanResult result, CancellationToken token)
+        CleanResult result, CancellationToken token, SKBitmap? predecodedSource = null)
     {
+        token.ThrowIfCancellationRequested();
         if (r.Kind != TextRegionKind.Balloon) return result;
         var asciiLetters = 0;
         var nonAsciiLetters = 0;
@@ -242,17 +244,14 @@ internal static class ResidualInk
             Math.Min(area.Width, (int)Math.Ceiling(r.X + r.Width) - area.X),
             Math.Min(area.Height, (int)Math.Ceiling(r.Y + r.Height) - area.Y));
         if (box.Width < 12 || box.Height < 12) return result;
-        using var preview = result.Preview.Length > 0 ? SkiaBuffers.DecodeBitmap(result.Preview)! : new SKBitmap(area.Width, area.Height);
-        SKBitmap? patchForPreview = null;
-        if (result.Preview.Length == 0)
-        {
-            using var origForPreview = SkiaBuffers.DecodeBitmap(area.Image)!;
-            patchForPreview = SkiaBuffers.DecodeBitmap(result.Patch.Image)!;
-            using var canvas = new SKCanvas(preview);
-            canvas.DrawBitmap(origForPreview, 0, 0);
-            canvas.DrawBitmap(patchForPreview, result.Patch.X - area.X, result.Patch.Y - area.Y);
-        }
-        using var patchGuard = patchForPreview;
+        using var decoded = predecodedSource is null ? Decode(area.Image) : null;
+        var original = predecodedSource ?? decoded!;
+        using var patch = Decode(result.Patch.Image);
+        using var preview = result.Preview.Length == 0 ? LocalClean.Composite(original, patch) : Decode(result.Preview);
+        if (original.Width != area.Width || original.Height != area.Height || patch.Width != area.Width ||
+            patch.Height != area.Height || preview.Width != area.Width || preview.Height != area.Height ||
+            result.Patch.X != area.X || result.Patch.Y != area.Y)
+            throw new CleanException("ขนาดหรือพิกัดภาพซ่อมข้อความไม่ตรงกับพื้นที่ลบ");
         var previewBgra = SkiaBuffers.BgraSpan(preview);
         var previewRow = preview.RowBytes;
         int white = 0, dark = 0;
@@ -267,8 +266,6 @@ internal static class ResidualInk
             }
         }
         if (dark < 4 || white < box.Width * box.Height * .84) return result;
-        using var original = SKBitmap.Decode(area.Image);
-        using var patch = SKBitmap.Decode(result.Patch.Image.Span);
         var origBgra = SkiaBuffers.BgraSpan(original);
         var origRow = original.RowBytes;
         var patchBgra = SkiaBuffers.WritableBgraSpan(patch);
@@ -339,8 +336,7 @@ internal static class ResidualInk
             changed = true;
         }
         if (!changed) return result;
-        var repaired = LocalClean.CreateResult(area, original, patch);
-        using var check = SKBitmap.Decode(repaired.Preview);
+        using var check = LocalClean.Composite(original, patch);
         var checkBgra = SkiaBuffers.BgraSpan(check);
         var checkRow = check.RowBytes;
         int remaining = 0;
@@ -350,7 +346,9 @@ internal static class ResidualInk
             for (int x = box.Left; x < box.Right; x++)
                 if (Dark(SkiaBuffers.ReadPixel(check, checkBgra, checkRow, x, y))) remaining++;
         }
-        return remaining < dark ? repaired with { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu } : result;
+        if (remaining >= dark) return result;
+        return LocalClean.EncodeResult(area, patch, result.Preview.Length == 0 ? null : check) with
+            { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu };
     }
 
     internal static bool Dark(SKColor c) => c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) < 155;

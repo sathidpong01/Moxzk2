@@ -215,7 +215,7 @@ public sealed partial class MainWindow
                     elapsed => job.Timing.Clean += elapsed);
                 if (run.McpStep && region.Kind == TextRegionKind.Balloon)
                 {
-                    result = await Task.Run(() => ResidualInk.RepairDialogue(area, region, page, result, token), token);
+                    result = await Task.Run(() => ResidualInk.RepairDialogue(area, region, page, result, token, areaBitmap), token);
                     foreach (var prior in entries.Where(e => e.Included && e.Region.Kind == TextRegionKind.Balloon &&
                         e.Region.X < region.X + region.Width && e.Region.X + e.Region.Width > region.X &&
                         e.Region.Y < region.Y + region.Height && e.Region.Y + e.Region.Height > region.Y))

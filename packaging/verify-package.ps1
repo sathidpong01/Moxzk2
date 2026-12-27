@@ -72,29 +72,17 @@ try {
             }
         } finally { $key.Dispose() }
     }
-    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class MoxzkPackageWindow {
-    private delegate bool EnumProc(IntPtr window, IntPtr parameter);
-    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
-    public static int Close(uint process) {
-        int count = 0;
-        EnumWindows((window, parameter) => {
-            GetWindowThreadProcessId(window, out uint owner);
-            if (owner == process) { PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero); count++; }
-            return true;
-        }, IntPtr.Zero);
-        return count;
-    }
-}
-'@
     $native = Start-Process -FilePath (Join-Path $installed 'Moxzk.Desktop.exe') -WorkingDirectory $installed -WindowStyle Hidden -PassThru
-    Start-Sleep -Seconds 4
-    if ($native.HasExited) { throw "Installed application exited at startup: $($native.ExitCode)" }
-    if ([MoxzkPackageWindow]::Close([uint32]$native.Id) -eq 0 -or -not $native.WaitForExit(10000) -or $native.ExitCode -ne 0) { throw 'Installed application did not close normally.' }
+    # The splash screen is also a top-level window. Wait for the editor title before closing.
+    $startup = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($native.WaitForExit(200)) { throw "Installed application exited at startup: $($native.ExitCode)" }
+        $native.Refresh()
+        if ($startup.Elapsed.TotalSeconds -gt 60) { throw "Editor window did not appear. Handle: $($native.MainWindowHandle), title: $($native.MainWindowTitle)" }
+    } until ($native.MainWindowTitle.StartsWith('Moxzk — ', [StringComparison]::Ordinal))
+    if (-not $native.CloseMainWindow()) { throw 'Editor did not accept a close request.' }
+    if (-not $native.WaitForExit(30000)) { throw 'Editor did not exit within 30 seconds of the close request.' }
+    if ($native.ExitCode -ne 0) { throw "Editor exited with code $($native.ExitCode)." }
     $probe = Join-Path $work 'probe'
     Copy-Item -LiteralPath $installed -Destination $probe -Recurse
     foreach ($name in @('Moxzk.Smoke.exe','Moxzk.Smoke.dll','Moxzk.Smoke.deps.json','Moxzk.Smoke.runtimeconfig.json','Avalonia.Headless.dll')) {

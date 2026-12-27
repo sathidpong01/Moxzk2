@@ -29,8 +29,7 @@ internal static class McpLettering
                 var after = start + word.Length;
                 foreach (var suffix in AttachedHonorifics)
                 {
-                    if (after + suffix.Length <= text.Length &&
-                        text.AsSpan(after, suffix.Length).SequenceEqual(suffix))
+                    if (text.AsSpan(after).StartsWith(suffix, StringComparison.Ordinal))
                     {
                         var combined = word + suffix;
                         if (!(extra ??= []).Contains(combined, StringComparer.Ordinal))
@@ -48,7 +47,7 @@ internal static class McpLettering
 
     internal static bool SplitsTerm(TextObject text, string[] words)
     {
-        var flat = text.Text.Replace("\r", "").Replace("\n", "");
+        var flat = text.Text.ReplaceLineEndings("");
         var expanded = ExpandProtectedTerms(flat, words);
         var terms = expanded.Where(w => w.Length > 1 && flat.Contains(w, StringComparison.Ordinal)).ToArray();
         if (terms.Length == 0) return false;
@@ -303,16 +302,7 @@ internal static class McpLettering
         return value;
     }
 
-    private static int Count(string value, string word)
-    {
-        int count = 0, offset = 0;
-        while ((offset = value.IndexOf(word, offset, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            offset += word.Length;
-        }
-        return count;
-    }
+    private static int Count(string value, string word) => value.AsSpan().Count(word.AsSpan());
 
     internal sealed record Conflict(Guid TextId, Guid OtherTextId);
 

@@ -191,6 +191,24 @@ internal static class ProjectChecks
             CheckDeferredOutline(a, b, first.Image);
             var zip = Path.Combine(directory, "pages.zip");
             UiPump.Wait(PageExport.ZipAsync(zip, pages));
+            // Fail on the writer side with more snapshots than the bounded encoding window.
+            var chapter = Enumerable.Range(1, 8).Select(i => a with { Id = Guid.NewGuid(), Name = $"page-{i}.png" }).ToImmutableArray();
+            var brokenNumbers = new Dictionary<Guid, int>(1,
+                EqualityComparer<Guid>.Create((x, y) => x == y, _ => throw new IOException("Page number lookup failed.")));
+            Reject<IOException>(() => UiPump.Wait(PageExport.ZipAsync(zip, chapter, pageNumbers: brokenNumbers)));
+            using (var stop = new CancellationTokenSource())
+            {
+                var cancelOnWrite = new Dictionary<Guid, int>(1,
+                    EqualityComparer<Guid>.Create((x, y) => x == y, id => { stop.Cancel(); return id.GetHashCode(); }));
+                Reject<OperationCanceledException>(() => UiPump.Wait(PageExport.ZipAsync(zip, chapter,
+                    cancellationToken: stop.Token, pageNumbers: cancelOnWrite)));
+            }
+            Check(!Directory.EnumerateFiles(directory, ".pages.zip.*.tmp").Any(), "Failed ZIP left a partial archive.");
+            var longZip = Path.Combine(directory, "chapter.zip");
+            UiPump.Wait(PageExport.ZipAsync(longZip, chapter));
+            using (var archive = ZipFile.OpenRead(longZip))
+                Check(archive.Entries.Select(e => e.Name).SequenceEqual(chapter.Select((p, i) => $"{i + 1:D4}-{p.Name}")),
+                    "ZIP page order changed beyond the encoding window.");
             using (var archive = ZipFile.OpenRead(zip))
             {
                 Check(archive.Entries.Select(e => e.Name).SequenceEqual(new[] { "0001-ภาพซ้ำ.png", "0002-ภาพซ้ำ.png" }),

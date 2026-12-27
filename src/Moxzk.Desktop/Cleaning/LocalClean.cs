@@ -130,16 +130,31 @@ public static class LocalClean
         return await GenerateAsync(area, mask, token, includePreview, source).ConfigureAwait(false);
     }
 
+    internal static SKBitmap Composite(SKBitmap source, SKBitmap patch, int x = 0, int y = 0)
+    {
+        var composite = new SKBitmap(source.Width, source.Height);
+        try
+        {
+            using var canvas = new SKCanvas(composite);
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawBitmap(source, 0, 0);
+            canvas.DrawBitmap(patch, x, y);
+            return composite;
+        }
+        catch { composite.Dispose(); throw; }
+    }
+
     internal static CleanResult CreateResult(CleanArea area, SKBitmap source, SKBitmap patch, bool includePreview = true)
     {
+        using var composite = includePreview ? Composite(source, patch) : null;
+        return EncodeResult(area, patch, composite);
+    }
+
+    internal static CleanResult EncodeResult(CleanArea area, SKBitmap patch, SKBitmap? composite)
+    {
         using var png = patch.Encode(SKEncodedImageFormat.Png, 100);
-        if (!includePreview)
-            return new(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), []);
-        using var composite = new SKBitmap(area.Width, area.Height);
-        using (var canvas = new SKCanvas(composite))
-        { canvas.DrawBitmap(source, 0, 0); canvas.DrawBitmap(patch, 0, 0); }
-        using var preview = composite.Encode(SKEncodedImageFormat.Png, 100);
-        return new(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview.ToArray());
+        using var preview = composite?.Encode(SKEncodedImageFormat.Png, 100);
+        return new(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview?.ToArray() ?? []);
     }
 
     private static Task<CleanResult> GenerateLocalAsync(CleanArea area, byte[] mask, CancellationToken token,

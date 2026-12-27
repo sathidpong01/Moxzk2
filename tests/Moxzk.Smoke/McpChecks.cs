@@ -1196,6 +1196,11 @@ internal static partial class McpChecks
             meta["issues"]!.AsArray().Any(issue => issue!["regionId"]!.GetValue<Guid>() == reviewPage.Regions[6].Id),
             "Review coverage or QA category status was incorrect.");
         var unverifiedPage = page with { Texts = [], Regions = [background] };
+        var manualPage = page with { Regions = [], Texts = [small, small with { Id = Guid.NewGuid() }] };
+        var manualReviewResult = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(manualPage, 8000000, default)));
+        var overlapMeta = JsonNode.Parse(manualReviewResult.Reply.Content!.Single().Text!)!;
+        Check(manualReviewResult.NeedsReview && (string)overlapMeta["status"]! == "confirmedDefect" &&
+            (int)overlapMeta["cropCount"]! == 0, "Manual collisions without region crops must flag the page.");
         var unverifiedReview = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(unverifiedPage, 8000000, default)));
         var unverifiedMeta = JsonNode.Parse(unverifiedReview.Reply.Content!.Single(b => b.Type == "text").Text!)!;
         Check(!unverifiedReview.NeedsReview && (string)unverifiedMeta["status"]! == "unverified",
@@ -1226,6 +1231,10 @@ internal static partial class McpChecks
         var overlap = ResidualInk.MergeOverlap(crop, LocalClean.CreateResult(crop, mock, overlay),
             new CleanPatch(Guid.NewGuid(), 0, 0, 400, 500, priorEncoded.ToArray()), default);
         using var merged = SKBitmap.Decode(overlap.Patch.Image.ToArray());
+        var mergedWithoutPreview = ResidualInk.MergeOverlap(crop, LocalClean.CreateResult(crop, mock, overlay, false),
+            new CleanPatch(Guid.NewGuid(), 0, 0, 400, 500, priorEncoded.ToArray()), default);
+        Check(mergedWithoutPreview.Preview.Length == 0 && mergedWithoutPreview.Patch.Image.Span.SequenceEqual(overlap.Patch.Image.Span),
+            "Automatic overlap merge encoded an unwanted preview or changed the patch.");
         Check(merged.GetPixel(110, 110).Alpha == 0 && merged.GetPixel(130, 130).Alpha == 255,
             "Overlapping Clean reconstructed glyph or changed unrelated pixels.");
         mock.Erase(SKColors.White);
@@ -1243,6 +1252,11 @@ internal static partial class McpChecks
         var dialogue = tall with { X = 100, Y = 100, Width = 80, Height = 60, Source = "WHAT?" };
         var partialClean = LocalClean.CreateResult(paper, mock, overlay);
         var repaired = ResidualInk.RepairDialogue(paper, dialogue, page with { Regions = [dialogue] }, partialClean, default);
+        var withoutPreview = ResidualInk.RepairDialogue(paper, dialogue, page with { Regions = [dialogue] },
+            partialClean with { Preview = [] }, default, mock);
+        Check(withoutPreview.Preview.Length == 0 && repaired.Patch.Image.Span.SequenceEqual(withoutPreview.Patch.Image.Span) &&
+            ResidualInk.Damaged(paper, dialogue, repaired, default) == ResidualInk.Damaged(paper, dialogue, withoutPreview, default, mock),
+            "Automatic repair changed the patch, damage verdict or preview policy.");
         using var checkedImage = SKBitmap.Decode(repaired.Preview);
         Check(ResidualInk.White(checkedImage.GetPixel(141, 116)) && ResidualInk.Dark(checkedImage.GetPixel(105, 116)),
             "Clean must repair letters but keep the continuous outline.");

@@ -233,3 +233,11 @@ dotnet run --project tests/Moxzk.Smoke -c Release
 **เส้นทางที่ตรวจ** GuidedPrimary → StartGuidedPagesAsync, GuidedSingleStepClicked → singleStep และ MainWindow.Mcp → singleStep + mcpStep เข้า StartAutomationAsync ร่วมกัน งานตรวจกรอบ อ่าน ลบและจัดหน้าส่งผลเข้า ApplyAutomationDraft บน UI ตรวจเอกสาร หน้าเดิมที่ถูกลบ ArtworkStamp และ InputStamp (OCR ตรวจเป้ารายกรอบ) ก่อน TryApply ของเอกสาร ส่วน MCP ส่งคำแปลผ่าน Bridge ตรวจขอบเขตแยก การวัด Fit ใน Guided ตอนเลือกหน้าทำบน UI และ PageExport.Render ต้องใช้ UI แต่ Encode และตรวจภาพแยกออกได้ Clean แบบสั่งเดี่ยวลบก่อนแปลได้ ส่วนอัตโนมัติต้องมีข้อความแทนและรักษา patch เดิม MCP เพิ่ม Refine/RepairDialogue
 
 ทำซ้ำด้วย SDK 10.0.403 Avalonia 12.1.5 ในเครื่องเดิม ใช้ `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-project artifacts/core0/26-12-69.mzk artifacts/core0 review` เปลี่ยน review เป็น saved หรือ local เพื่อแยกตรวจงานบันทึกกับประมวลผลในเครื่อง
+
+### 27 ธ.ค. 2569 · ตรวจโค้ด Phase 0–8 หลัง `9fab486d`
+
+- ZIP ใช้คิวงานเข้ารหัสแบบจำกัดจำนวนและเขียนตามลำดับ ป้องกันผู้ผลิตค้างเมื่อฝั่งเขียนล้มเหลว รอคืน buffer ก่อนจบงาน ทดสอบ 8 หน้า ล้มเหลวและยกเลิกระหว่างเขียน โดยตรวจไฟล์เดิมและไฟล์ชั่วคราว
+- MCP แจ้งหน้าที่ข้อความวางเองชนกันแม้ไม่มีกรอบให้ตัดภาพ ใช้ API ของ .NET นับคำและจัดการตัวขึ้นบรรทัด Unicode ตัดขั้นคืนทรัพยากร OCR จีนที่ว่างหลังรวมตัวอ่าน
+- Clean ซ่อมบทพูดและรวม patch โดยเคารพโหมดไม่สร้าง preview ใช้ภาพที่ถอดแล้วร่วมกัน ตรวจว่า patch ตรงกับแบบมี preview และผลตรวจภาพเสียตรงกัน
+- CI เดิมหยุดที่การปิดแอปที่ติดตั้ง เปลี่ยนจากรอ 4 วินาทีแล้วส่ง WM_CLOSE ทุกหน้าต่างเป็นรอชื่อหน้าต่างแก้ไขแล้วเรียก Process.CloseMainWindow ทดสอบกับตัวโปรแกรมในเครื่องได้ exit 0 โดยไม่แก้หน้าต่าง frameless
+- Release 0 warnings / 0 errors ทดสอบเฉพาะ `--project-checks`, `--lettering`, `--chinese-ocr`, `--mcp`, `--clean-mask` และ `--automatic-finish` ผ่าน ดู `artifacts/core0/review-phases` ไม่ได้วัดความเร็ว ZIP ใหม่
