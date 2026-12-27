@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -68,6 +69,7 @@ internal static class DetectionChecks
             var none = UiPump.Wait(LocalDetection.DetectAsync(page));
             Check(none.IsEmpty, "The detector invented regions on a blank image.");
             ChineseFixtureDetection();
+            JapaneseFixtureDetection();
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { Artwork = new byte[] { 1, 2, 3 } })));
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { PixelWidth = 601 })));
             if ((Environment.GetEnvironmentVariable("MOXZK_PROCESSING_TEST_IMAGE") ?? Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE")) is not { Length: > 0 } ownerImage)
@@ -137,6 +139,108 @@ internal static class DetectionChecks
         LocalDetection.MergeDetachedCandidate(mixed, [], [balloon], aroundBalloon);
         LocalDetection.MergeDetachedCandidate(mixed, [], [balloon], separate);
         Check(mixed.Count == 1 && mixed[0] == separate, "Balloon containment check suppressed a disjoint FreeText or kept a balloon duplicate.");
+
+        // Multi-column vertical FreeText box must not be shrunk to a single-column polygon even when
+        // one column alone has IoU >= 0.5 with the full detector box (05_5.webp / 24_24.webp regression).
+        var multiColDetector = new DetectedRegion(759, 1661, 147, 384, .881f) { Kind = TextRegionKind.FreeText };
+        var leftColPoly = new DetectedRegion(764, 1648, 79, 232, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(764, 1648, 79, 232) };
+        var rightColPoly = new DetectedRegion(819, 1653, 77, 392, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(819, 1653, 77, 392) };
+        var leftFirst = new List<DetectedRegion> { multiColDetector };
+        LocalDetection.MergeDetachedCandidates(leftFirst, [], [], [leftColPoly, rightColPoly]);
+        Check(leftFirst.Count == 1 && leftFirst[0] == multiColDetector,
+            "Multi-column vertical FreeText box was shrunk by a single-column polygon (left-first).");
+        var rightFirst = new List<DetectedRegion> { multiColDetector };
+        LocalDetection.MergeDetachedCandidates(rightFirst, [], [], [rightColPoly, leftColPoly]);
+        Check(rightFirst.Count == 1 && rightFirst[0] == multiColDetector,
+            "Multi-column vertical FreeText box was shrunk by a single-column polygon (right-first).");
+
+        // Multi-line horizontal FreeText box must likewise be preserved whole.
+        var multiLineDetector = new DetectedRegion(220, 592, 365, 136, .355f) { Kind = TextRegionKind.FreeText };
+        var topLinePoly = new DetectedRegion(215, 596, 113, 66, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(215, 596, 113, 66) };
+        var bottomLinePoly = new DetectedRegion(238, 654, 362, 73, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(238, 654, 362, 73) };
+        var multiLineKept = new List<DetectedRegion> { multiLineDetector };
+        LocalDetection.MergeDetachedCandidates(multiLineKept, [], [], [topLinePoly, bottomLinePoly]);
+        Check(multiLineKept.Count == 1 && multiLineKept[0] == multiLineDetector,
+            "Multi-line horizontal FreeText box was shrunk by a single-line polygon.");
+
+        // Disjoint sibling column outside the detector box is still kept.
+        var disjointCol = new DetectedRegion(680, 1660, 58, 198, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(680, 1660, 58, 198) };
+        var withDisjoint = new List<DetectedRegion> { rightColPoly };
+        LocalDetection.MergeDetachedCandidates(withDisjoint, [], [], [disjointCol]);
+        Check(withDisjoint.Count == 2 && withDisjoint[1] == disjointCol,
+            "Disjoint vertical column was not kept alongside an existing FreeText region.");
+
+        // A polygon suppressed by a balloon must not prevent another valid single-polygon upgrade.
+        var singleWithBalloon = new List<DetectedRegion> { detectorBox };
+        var balloonBound = new BalloonBounds(1050, 750, 100, 100);
+        var suppressedByBalloon = new DetectedRegion(1060, 760, 80, 80, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(1060, 760, 80, 80) };
+        LocalDetection.MergeDetachedCandidates(singleWithBalloon, [], [balloonBound], [suppressedByBalloon, matchingPoly]);
+        Check(singleWithBalloon.Count == 1 && singleWithBalloon[0].TextShape is not null,
+            "Balloon-suppressed polygon blocked a valid single-polygon TextShape upgrade.");
+
+        // A candidate overlapping two initial detector boxes counts against both.
+        var boxA = new DetectedRegion(100, 100, 100, 200, .8f) { Kind = TextRegionKind.FreeText };
+        var boxB = new DetectedRegion(190, 100, 100, 200, .8f) { Kind = TextRegionKind.FreeText };
+        var bridge = new DetectedRegion(120, 120, 150, 60, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(120, 120, 150, 60) };
+        var onlyB = new DetectedRegion(195, 105, 95, 190, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(195, 105, 95, 190) };
+        var twoBoxes = new List<DetectedRegion> { boxA, boxB };
+        LocalDetection.MergeDetachedCandidates(twoBoxes, [], [], [bridge, onlyB]);
+        Check(twoBoxes.Count == 2 && twoBoxes[0] == boxA && twoBoxes[1] == boxB,
+            "Shared overlapping candidate failed to guard the second detector box from shrinking.");
+    }
+
+    private static void JapaneseFixtureDetection()
+    {
+        var mzkPath = Path.Combine("tests", "27-12-69-2.mzk");
+        if (!File.Exists(mzkPath)) return;
+
+        static double Coverage(IReadOnlyList<DetectedRegion> regions, double x, double y, double w, double h)
+        {
+            var area = w * h;
+            return regions.Max(r =>
+            {
+                var ix = Math.Max(0, Math.Min(r.X + r.Width, x + w) - Math.Max(r.X, x));
+                var iy = Math.Max(0, Math.Min(r.Y + r.Height, y + h) - Math.Max(r.Y, y));
+                return area > 0 ? ix * iy / area : 0;
+            });
+        }
+
+        using var zip = ZipFile.OpenRead(mzkPath);
+        static byte[] ReadEntry(ZipArchive archive, string entryName)
+        {
+            var entry = archive.GetEntry(entryName) ?? throw new InvalidOperationException("Missing archive entry: " + entryName);
+            using var stream = entry.Open();
+            using var memory = new MemoryStream();
+            stream.CopyTo(memory);
+            return memory.ToArray();
+        }
+
+        // Page 4 (05_5.webp): two parallel vertical columns (あの時のあのコ… and 元気かな).
+        var page4Bytes = ReadEntry(zip, "artwork/a9cf5132f9484315aa879a85379b9110.image");
+        using (var bmp4 = SKBitmap.Decode(page4Bytes))
+        {
+            var doc4 = new PageDocument(Guid.NewGuid(), "05_5.webp", page4Bytes, bmp4.Width, bmp4.Height, []);
+            var regions4 = UiPump.Wait(LocalDetection.DetectAsync(doc4));
+            var freeText4 = regions4.Where(r => r.Kind == TextRegionKind.FreeText && r.Balloon is null).ToArray();
+            var rightCov = Coverage(freeText4, 819, 1653, 77, 392);
+            var leftCov = Coverage(freeText4, 784, 1682, 47, 182);
+            Check(freeText4.Length == 1 && rightCov >= .95 && leftCov >= .95,
+                $"Expected both vertical columns on 05_5.webp covered by one FreeText box (count={freeText4.Length}, right={rightCov:F2}, left={leftCov:F2}).");
+        }
+
+        // Page 24 (24_24.webp): two parallel vertical columns (村野君がいるもの).
+        var page24Bytes = ReadEntry(zip, "artwork/2ffa27f306a34651b924df1c4943550f.image");
+        using (var bmp24 = SKBitmap.Decode(page24Bytes))
+        {
+            var doc24 = new PageDocument(Guid.NewGuid(), "24_24.webp", page24Bytes, bmp24.Width, bmp24.Height, []);
+            var regions24 = UiPump.Wait(LocalDetection.DetectAsync(doc24));
+            var freeText24 = regions24.Where(r => r.Kind == TextRegionKind.FreeText && r.Balloon is null).ToArray();
+            var leftCov = Coverage(freeText24, 278, 1787, 72, 203);
+            var rightCov = Coverage(freeText24, 329, 1781, 81, 210);
+            Check(leftCov >= .90 && rightCov >= .90,
+                $"Expected both vertical columns on 24_24.webp covered (left={leftCov:F2}, right={rightCov:F2}).");
+        }
+        Console.WriteLine("PASS: Japanese multi-column vertical FreeText preserved on 05_5.webp and 24_24.webp.");
     }
 
     private static void ChineseFixtureDetection()

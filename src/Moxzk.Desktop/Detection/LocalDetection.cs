@@ -140,6 +140,7 @@ public static class LocalDetection
         try { polygons = CleanMaskSuggestion.DetectPolygons(image, 1536, minimumScore, token); }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or OnnxRuntimeException
             or DllNotFoundException or TypeInitializationException) { token.ThrowIfCancellationRequested(); return; }
+        var candidates = new List<DetectedRegion>(polygons.Length);
         foreach (var polygon in polygons)
         {
             token.ThrowIfCancellationRequested();
@@ -151,30 +152,53 @@ public static class LocalDetection
             var width = right - x; var height = bottom - y;
             if (width < 8 || height < 8) continue;
             var points = polygon.Select(p => new TextPoint(Math.Clamp(p.X, x, right), Math.Clamp(p.Y, y, bottom))).ToArray();
-            var candidate = new DetectedRegion(x, y, width, height, minimumScore)
+            candidates.Add(new DetectedRegion(x, y, width, height, minimumScore)
             {
                 Kind = TextRegionKind.FreeText, TextShape = new(points[0], points[1], points[2], points[3])
-            };
-            MergeDetachedCandidate(kept, page.Regions, balloons, candidate);
-            if (kept.Count == MaximumCandidates) break;
+            });
         }
+        MergeDetachedCandidates(kept, page.Regions, balloons, candidates);
     }
 
     internal static void MergeDetachedCandidate(List<DetectedRegion> kept, IReadOnlyList<SourceRegion> existingRegions,
-        IReadOnlyList<BalloonBounds> balloons, DetectedRegion candidate)
+        IReadOnlyList<BalloonBounds> balloons, DetectedRegion candidate) =>
+        MergeDetachedCandidates(kept, existingRegions, balloons, [candidate]);
+
+    internal static void MergeDetachedCandidates(List<DetectedRegion> kept, IReadOnlyList<SourceRegion> existingRegions,
+        IReadOnlyList<BalloonBounds> balloons, IReadOnlyList<DetectedRegion> candidates)
     {
-        if (balloons.Any(b => CoversOrOverlaps(candidate, b.X, b.Y, b.Width, b.Height)) ||
-            existingRegions.Any(r => CoversOrOverlaps(candidate, r.X, r.Y, r.Width, r.Height))) return;
-        var overlapping = kept.FindIndex(r => CoversOrOverlaps(candidate, r.X, r.Y, r.Width, r.Height));
-        if (overlapping >= 0)
+        var initialCount = kept.Count;
+        var overlapCounts = new int[initialCount];
+        var eligible = new List<DetectedRegion>(candidates.Count);
+        foreach (var candidate in candidates)
         {
-            var existing = kept[overlapping];
-            if (existing.Kind == TextRegionKind.FreeText && existing.TextShape is null &&
-                IntersectionOverUnion(existing, candidate) >= .5)
-                kept[overlapping] = candidate with { Confidence = existing.Confidence };
-            return;
+            if (balloons.Any(b => CoversOrOverlaps(candidate, b.X, b.Y, b.Width, b.Height)) ||
+                existingRegions.Any(r => CoversOrOverlaps(candidate, r.X, r.Y, r.Width, r.Height))) continue;
+            eligible.Add(candidate);
+            for (var i = 0; i < initialCount; i++)
+                if (CoversOrOverlaps(candidate, kept[i].X, kept[i].Y, kept[i].Width, kept[i].Height))
+                    overlapCounts[i]++;
         }
-        kept.Add(candidate);
+        foreach (var candidate in eligible)
+        {
+            var overlapping = kept.FindIndex(r => CoversOrOverlaps(candidate, r.X, r.Y, r.Width, r.Height));
+            if (overlapping >= 0)
+            {
+                // Only attach a single-line polygon's TextShape when exactly one detached polygon
+                // matches the detector's FreeText box. Replacing a multi-column or multi-line box
+                // with one inner polygon discards its sibling column(s).
+                if (overlapping < initialCount && overlapCounts[overlapping] == 1)
+                {
+                    var existing = kept[overlapping];
+                    if (existing.Kind == TextRegionKind.FreeText && existing.TextShape is null &&
+                        IntersectionOverUnion(existing, candidate) >= .5)
+                        kept[overlapping] = candidate with { Confidence = existing.Confidence };
+                }
+                continue;
+            }
+            if (kept.Count >= MaximumCandidates) break;
+            kept.Add(candidate);
+        }
     }
 
     private static List<(int Label, DetectedRegion Box)> DetectArea(InferenceSession session, SKImage image, SKRectI bounds, CancellationToken token)
