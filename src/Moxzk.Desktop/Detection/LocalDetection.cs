@@ -5,6 +5,7 @@ using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Processing.Gpu;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Detection;
@@ -28,6 +29,7 @@ public static class LocalDetection
     private static readonly HttpClient Download = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20), PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromMinutes(5) };
     private static readonly SerializedModel<InferenceSession> Model = new();
     internal static void ReleaseResources() => Model.Dispose();
+    internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
 
     public static async Task EnsureModelAsync(CancellationToken token)
     {
@@ -50,14 +52,40 @@ public static class LocalDetection
             msg => new DetectionException(msg),
             token);
 
-    public static Task<ImmutableArray<DetectedRegion>> DetectAsync(PageDocument page, CancellationToken token = default) => Task.Run(() =>
+    public static async Task<ImmutableArray<DetectedRegion>> DetectAsync(PageDocument page, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
+        ValidatePage(page);
+        if (!GpuWorker.IsWorker && GpuAcceleration.Enabled && page.Artwork.Length <= 32 * 1024 * 1024 &&
+            File.Exists(ModelPath) && new FileInfo(ModelPath).Length == ModelSize && VerifiedFile.Verify(ModelPath, ModelSize, ModelHash))
+        {
+            var payload = new GpuDetectRequest(page.Artwork.ToArray(), page.PixelWidth, page.PixelHeight, page.Regions.ToArray());
+            if (await GpuAcceleration.TryAsync(new("detect-page", Detect: payload), token).ConfigureAwait(false) is { Detections: { } detections })
+                return detections.ToImmutableArray();
+        }
+        return await Task.Run(() => DetectLocalCore(page, token, configureGpu: false), token).ConfigureAwait(false);
+    }
+
+    internal static DetectedRegion[] DetectInWorker(GpuDetectRequest request, CancellationToken token)
+    {
+        var page = new PageDocument(Guid.Empty, "gpu-detect", request.Artwork, request.Width, request.Height, [])
+        { Regions = request.ExistingRegions.ToImmutableArray() };
+        ValidatePage(page);
+        return DetectLocalCore(page, token, configureGpu: true).ToArray();
+    }
+
+    private static void ValidatePage(PageDocument page)
+    {
         if (page.Artwork.Length is < 1 or > 64 * 1024 * 1024 || page.PixelWidth < 1 || page.PixelHeight < 1 || (long)page.PixelWidth * page.PixelHeight > 32_000_000)
             throw new DetectionException("ภาพหรือขนาดภาพไม่ถูกต้อง");
         // shortcut: one resized page per inference, add overlapping slices before supporting long strips.
         if (Math.Max(page.PixelWidth, page.PixelHeight) / (double)Math.Min(page.PixelWidth, page.PixelHeight) > 3.5)
             throw new DetectionException("ภาพยาวเกินขอบเขตตรวจจับรอบนี้ · แบ่งภาพเป็นหน้าที่มีสัดส่วนไม่เกิน 3.5:1 หรือลากกรอบเองได้");
+    }
+
+    private static ImmutableArray<DetectedRegion> DetectLocalCore(PageDocument page, CancellationToken token, bool configureGpu)
+    {
+        token.ThrowIfCancellationRequested();
         try
         {
             if (!File.Exists(ModelPath) || new FileInfo(ModelPath).Length != ModelSize)
@@ -69,6 +97,7 @@ public static class LocalDetection
             return Model.Run(ModelHash, () =>
             {
                 using var options = new SessionOptions { IntraOpNumThreads = SkiaBuffers.CpuThreads, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL };
+                if (configureGpu) GpuWorker.Configure(options, "detect-page");
                 return new InferenceSession(ModelPath, options);
             }, session =>
             {
@@ -93,8 +122,12 @@ public static class LocalDetection
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)
-        { token.ThrowIfCancellationRequested(); throw new DetectionException("ตรวจจับไม่สำเร็จ · ตรวจโมเดลแล้วลองใหม่ งานเดิมยังอยู่"); }
-    }, token);
+        {
+            token.ThrowIfCancellationRequested();
+            if (configureGpu && ex is OnnxRuntimeException) throw;
+            throw new DetectionException("ตรวจจับไม่สำเร็จ · ตรวจโมเดลแล้วลองใหม่ งานเดิมยังอยู่");
+        }
+    }
 
     private static void AddDetachedText(SKBitmap image, PageDocument page, BalloonBounds[] balloons,
         List<DetectedRegion> kept, CancellationToken token)

@@ -1,16 +1,40 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 
 namespace Moxzk.Desktop.Processing.Gpu;
 
-internal sealed record GpuRequest(string Kind, CleanArea? Area = null, SourceRegion? Region = null, byte[]? Mask = null, int Device = 0, string PciBusId = "");
-internal sealed record GpuReply(bool Success, string Reason = "", CleanResult? Clean = null, byte[]? Mask = null, bool LowMemory = false);
+internal sealed record GpuDetectRequest(byte[] Artwork, int Width, int Height, SourceRegion[] ExistingRegions);
+internal sealed record GpuOcrJaItem(byte[] Png, bool Dialogue, bool Inferred, bool ShortCommon = false);
+internal sealed record GpuCleanItem(CleanArea Area, byte[] Mask);
+
+internal sealed record GpuRequest(
+    string Kind,
+    CleanArea? Area = null,
+    SourceRegion? Region = null,
+    byte[]? Mask = null,
+    int Device = 0,
+    string PciBusId = "",
+    GpuDetectRequest? Detect = null,
+    GpuOcrJaItem[]? OcrItems = null,
+    GpuCleanItem[]? CleanItems = null);
+
+internal sealed record GpuReply(
+    bool Success,
+    string Reason = "",
+    CleanResult? Clean = null,
+    byte[]? Mask = null,
+    bool LowMemory = false,
+    DetectedRegion[]? Detections = null,
+    string[]? Texts = null,
+    CleanResult?[]? Cleans = null,
+    bool FallbackToCpu = false);
 
 internal static class GpuProtocol
 {
-    private const int Maximum = 32 * 1024 * 1024;
+    private const int Maximum = 64 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new() { MaxDepth = 16, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
     public static async Task WriteAsync<T>(Stream stream, T value, CancellationToken token)
     {

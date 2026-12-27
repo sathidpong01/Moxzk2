@@ -1,9 +1,13 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Microsoft.ML.OnnxRuntime;
-using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Processing.Gpu;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Ocr;
+
+internal sealed record JapaneseOcrInput(SKBitmap Crop, bool Dialogue, bool Inferred, bool ShortCommon = false);
 
 internal sealed class JapaneseOcr : IDisposable
 {
@@ -14,23 +18,106 @@ internal sealed class JapaneseOcr : IDisposable
     private const int StartToken = 2;
     private const int EndToken = 3;
     private const int LastPosition = 127;
+    private const int MaxGpuBatchSize = 16;
     private static readonly long[] CacheShape = [4, 1, 4, SequenceLength, HeadSize];
-    private static readonly SerializedModel<JapaneseOcr> Cache = new();
+    internal static int PoolCapacity => GpuWorker.IsWorker ? 1 : Math.Clamp(Environment.ProcessorCount - 1, 2, 4);
+    internal static double RetryThreshold = .97;
+    private static readonly Pool PoolInstance = new();
+    private static readonly object VocabLock = new();
+    private static string[]? _sharedVocabulary;
 
     private readonly InferenceSession _encoder;
     private readonly InferenceSession _decoderStart;
     private readonly InferenceSession _decoderStep;
     private readonly string[] _vocabulary;
-    // Each model is used serially, so the decoder can reuse its attention buffers.
+    // Each model instance is rented exclusively by one caller, so attention buffers are safely reused.
     private readonly float[] _keys = new float[AttentionHeads * SequenceLength * HeadSize];
     private readonly float[] _values = new float[AttentionHeads * SequenceLength * HeadSize];
+
+    private sealed class Pool : IDisposable
+    {
+        private readonly SemaphoreSlim _slots = new(PoolCapacity, PoolCapacity);
+        private readonly ConcurrentBag<(int Generation, JapaneseOcr Model)> _idle = [];
+        private readonly object _initLock = new();
+        private int _generation;
+        private int _active;
+        private int _disposed;
+
+        public TResult Run<TResult>(Func<JapaneseOcr, TResult> work, CancellationToken token)
+        {
+            _slots.Wait(token);
+            JapaneseOcr? model = null;
+            var modelGen = 0;
+            Interlocked.Increment(ref _active);
+            try
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+                token.ThrowIfCancellationRequested();
+                var currentGen = Volatile.Read(ref _generation);
+                while (_idle.TryTake(out var entry))
+                {
+                    if (entry.Generation == currentGen)
+                    {
+                        model = entry.Model;
+                        modelGen = entry.Generation;
+                        break;
+                    }
+                    entry.Model.Dispose();
+                }
+                if (model is null)
+                {
+                    lock (_initLock)
+                    {
+                        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+                        token.ThrowIfCancellationRequested();
+                        modelGen = Volatile.Read(ref _generation);
+                        model = new JapaneseOcr();
+                    }
+                }
+                token.ThrowIfCancellationRequested();
+                return work(model);
+            }
+            finally
+            {
+                if (model is not null)
+                {
+                    if (Volatile.Read(ref _disposed) != 0 || modelGen != Volatile.Read(ref _generation))
+                        model.Dispose();
+                    else
+                        _idle.Add((modelGen, model));
+                }
+                Interlocked.Decrement(ref _active);
+                _slots.Release();
+            }
+        }
+
+        public bool TryReleaseCache()
+        {
+            if (Volatile.Read(ref _active) != 0) return false;
+            Interlocked.Increment(ref _generation);
+            while (_idle.TryTake(out var entry)) entry.Model.Dispose();
+            return Volatile.Read(ref _active) == 0;
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            Interlocked.Increment(ref _generation);
+            while (_idle.TryTake(out var entry)) entry.Model.Dispose();
+        }
+    }
 
     private JapaneseOcr()
     {
         var assets = AutoOcrModels.ForBucket("ja");
         var directory = AutoOcrModels.DirectoryPath;
-        _vocabulary = File.ReadAllLines(Path.Combine(directory, assets[3].File));
+        lock (VocabLock)
+        {
+            _sharedVocabulary ??= File.ReadAllLines(Path.Combine(directory, assets[3].File));
+            _vocabulary = _sharedVocabulary;
+        }
         using var options = new SessionOptions { IntraOpNumThreads = 1, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL };
+        if (GpuWorker.IsWorker) GpuWorker.Configure(options, "ocr-ja-batch");
         _encoder = new(Path.Combine(directory, assets[0].File), options);
         try
         {
@@ -41,7 +128,8 @@ internal sealed class JapaneseOcr : IDisposable
         catch { _encoder.Dispose(); throw; }
     }
 
-    internal static void ReleaseResources() => Cache.Dispose();
+    internal static void ReleaseResources() => PoolInstance.Dispose();
+    internal static bool ReleaseCachedModel() => PoolInstance.TryReleaseCache();
 
     internal static bool IsKana(char character) =>
         character is >= '\u3041' and <= '\u3096' or >= '\u30A1' and <= '\u30FA';
@@ -50,40 +138,111 @@ internal sealed class JapaneseOcr : IDisposable
         character is >= '\u3400' and <= '\u4DBF' or >= '\u4E00' and <= '\u9FFF';
 
     internal static string Read(SKBitmap crop, bool dialogue, bool inferred, CancellationToken token, bool shortCommon = false) =>
-        Cache.Run("manga-ocr-mobile", () => new(), model =>
+        PoolInstance.Run(model => ReadWithModel(model, crop, dialogue, inferred, token, shortCommon), token);
+
+    internal static async Task<string[]> ReadBatchAsync(IReadOnlyList<JapaneseOcrInput> items, CancellationToken token)
+    {
+        if (items.Count == 0) return [];
+        var results = new string[items.Count];
+        var useGpu = !GpuWorker.IsWorker && GpuAcceleration.Enabled;
+        if (useGpu)
         {
-            var candidate = model.Recognize(crop, margin: 0, token);
-            if (dialogue && candidate.Score < .97)
+            var offset = 0;
+            while (offset < items.Count)
             {
-                // Give close-cropped characters another pass with some white space.
-                var margin = Math.Max(crop.Width, crop.Height) > ImageSize ? .08 : .14;
-                var padded = model.Recognize(crop, margin, token);
-                if (shortCommon && candidate.Score >= .93 && padded.Score >= .93 && candidate.Text == padded.Text &&
-                    candidate.Text.Length is >= 2 and <= 8 && candidate.Text.Count(IsKana) == 1 &&
-                    candidate.Text.All(c => IsKana(c) || "ー…‥.!?、。！？".Contains(c)))
-                    return candidate.Text;
-                if (padded.Score > candidate.Score + .02) candidate = padded;
-                else if (!inferred && candidate.Score >= .90 && padded.Score >= candidate.Score &&
-                    IsSingleKanjiChange(candidate.Text, padded.Text))
+                token.ThrowIfCancellationRequested();
+                var count = Math.Min(MaxGpuBatchSize, items.Count - offset);
+                var payload = new GpuOcrJaItem[count];
+                var okEncode = true;
+                for (var i = 0; i < count; i++)
                 {
-                    // Two different margins must agree before overriding a plausible kanji.
-                    var confirmation = model.Recognize(crop, margin == .14 ? .08 : .04, token);
-                    if (confirmation.Text == padded.Text && confirmation.Score >= candidate.Score) candidate = padded;
+                    var item = items[offset + i];
+                    using var png = item.Crop.Encode(SKEncodedImageFormat.Png, 100);
+                    if (png is null) { okEncode = false; break; }
+                    payload[i] = new GpuOcrJaItem(png.ToArray(), item.Dialogue, item.Inferred, item.ShortCommon);
                 }
-                if (inferred && candidate.Score < .89)
+                if (okEncode && await GpuAcceleration.TryAsync(new("ocr-ja-batch", OcrItems: payload), token).ConfigureAwait(false) is { Texts: { } texts } &&
+                    texts.Length == count)
                 {
-                    var wider = model.Recognize(crop, margin: .24, token);
-                    if (wider.Score > candidate.Score + .02) candidate = wider;
+                    Array.Copy(texts, 0, results, offset, count);
+                    offset += count;
+                    continue;
                 }
+                // GPU failed or disabled mid-batch; fall back to parallel CPU pool for remaining items.
+                break;
             }
-            var kana = candidate.Text.Count(IsKana);
-            if (!inferred) return candidate.Score >= (dialogue ? .78 : .90) ? candidate.Text : "";
-            // The language model can produce Japanese text from unrelated ink. Require
-            // clear kana evidence and a stronger score when the classifier was uncertain.
-            return (kana >= 2 && candidate.Score >= .89 ||
-                kana == 1 && candidate.Text.Any(IsKanji) && candidate.Score >= .94)
-                ? candidate.Text : "";
+            if (offset == items.Count) return results;
+            await Parallel.ForEachAsync(Enumerable.Range(offset, items.Count - offset),
+                new ParallelOptions { MaxDegreeOfParallelism = PoolCapacity, CancellationToken = token },
+                (i, ct) =>
+                {
+                    var item = items[i];
+                    results[i] = Read(item.Crop, item.Dialogue, item.Inferred, ct, item.ShortCommon);
+                    return ValueTask.CompletedTask;
+                }).ConfigureAwait(false);
+            return results;
+        }
+        await Parallel.ForEachAsync(Enumerable.Range(0, items.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = PoolCapacity, CancellationToken = token },
+            (i, ct) =>
+            {
+                var item = items[i];
+                results[i] = Read(item.Crop, item.Dialogue, item.Inferred, ct, item.ShortCommon);
+                return ValueTask.CompletedTask;
+            }).ConfigureAwait(false);
+        return results;
+    }
+
+    internal static string[] ReadBatchInWorker(GpuOcrJaItem[] items, CancellationToken token)
+    {
+        return PoolInstance.Run(model =>
+        {
+            var texts = new string[items.Length];
+            for (var i = 0; i < items.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var item = items[i];
+                using var crop = SkiaBuffers.DecodeBitmap(item.Png) ?? throw new IOException("Invalid OCR crop PNG.");
+                texts[i] = ReadWithModel(model, crop, item.Dialogue, item.Inferred, token, item.ShortCommon);
+            }
+            return texts;
         }, token);
+    }
+
+    private static string ReadWithModel(JapaneseOcr model, SKBitmap crop, bool dialogue, bool inferred, CancellationToken token, bool shortCommon)
+    {
+        var candidate = model.Recognize(crop, margin: 0, token);
+        if (dialogue && candidate.Score < RetryThreshold)
+        {
+            // Give close-cropped characters another pass with some white space.
+            var margin = Math.Max(crop.Width, crop.Height) > ImageSize ? .08 : .14;
+            var padded = model.Recognize(crop, margin, token);
+            if (shortCommon && candidate.Score >= .93 && padded.Score >= .93 && candidate.Text == padded.Text &&
+                candidate.Text.Length is >= 2 and <= 8 && candidate.Text.Count(IsKana) == 1 &&
+                candidate.Text.All(c => IsKana(c) || "ー…‥.!?、。！？".Contains(c)))
+                return candidate.Text;
+            if (padded.Score > candidate.Score + .02) candidate = padded;
+            else if (!inferred && candidate.Score >= .90 && padded.Score >= candidate.Score &&
+                IsSingleKanjiChange(candidate.Text, padded.Text))
+            {
+                // Two different margins must agree before overriding a plausible kanji.
+                var confirmation = model.Recognize(crop, margin == .14 ? .08 : .04, token);
+                if (confirmation.Text == padded.Text && confirmation.Score >= candidate.Score) candidate = padded;
+            }
+            if (inferred && candidate.Score < .89)
+            {
+                var wider = model.Recognize(crop, margin: .24, token);
+                if (wider.Score > candidate.Score + .02) candidate = wider;
+            }
+        }
+        var kana = candidate.Text.Count(IsKana);
+        if (!inferred) return candidate.Score >= (dialogue ? .78 : .90) ? candidate.Text : "";
+        // The language model can produce Japanese text from unrelated ink. Require
+        // clear kana evidence and a stronger score when the classifier was uncertain.
+        return (kana >= 2 && candidate.Score >= .89 ||
+            kana == 1 && candidate.Text.Any(IsKanji) && candidate.Score >= .94)
+            ? candidate.Text : "";
+    }
 
     private static bool IsSingleKanjiChange(string original, string alternate)
     {

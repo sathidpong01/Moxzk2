@@ -62,11 +62,12 @@ internal static class GpuAcceleration
             var reply = await SendAsync(request, deadline.Token).ConfigureAwait(false);
             if (!reply.Success)
             {
-                if (!reply.LowMemory) { Stop(); Publish(Status with { Ready = false, Message = reply.Reason }); }
+                if (!reply.LowMemory && !reply.FallbackToCpu) { Stop(); Publish(Status with { Ready = false, Message = reply.Reason }); }
                 else Publish(Status with { Message = reply.Reason });
                 return null;
             }
-            Validate(request, reply); LastUsedGpu = true;
+            Validate(request, reply);
+            LastUsedGpu = request.Kind != "clean-batch" || (reply.Cleans?.Any(c => c is not null) ?? false);
             Publish(Status with { Message = $"{Status.Adapter?.Name} · กรอบล่าสุดใช้ GPU · ปรับ VRAM ตามงาน" });
             return reply;
         }
@@ -126,6 +127,37 @@ internal static class GpuAcceleration
     }
     private static void Validate(GpuRequest request, GpuReply reply)
     {
+        if (request.Kind == "detect-page")
+        {
+            if (request.Detect is not { } detect) throw new InvalidDataException("Missing detect request.");
+            if (reply.Detections is not { } detections || detections.Length > Moxzk.Desktop.Detection.LocalDetection.MaximumCandidates)
+                throw new InvalidDataException("Invalid GPU detection reply.");
+            foreach (var d in detections)
+            {
+                if (!double.IsFinite(d.X) || !double.IsFinite(d.Y) || !double.IsFinite(d.Width) || !double.IsFinite(d.Height) ||
+                    d.X < 0 || d.Y < 0 || d.Width < 1 || d.Height < 1 ||
+                    d.X + d.Width > detect.Width + .01 || d.Y + d.Height > detect.Height + .01)
+                    throw new InvalidDataException("GPU detection bounds out of page.");
+            }
+            return;
+        }
+        if (request.Kind == "ocr-ja-batch")
+        {
+            if (request.OcrItems is not { } items || reply.Texts is not { } texts || texts.Length != items.Length || texts.Any(t => t is null))
+                throw new InvalidDataException("Invalid GPU OCR batch reply.");
+            return;
+        }
+        if (request.Kind == "clean-batch")
+        {
+            if (request.CleanItems is not { } items || reply.Cleans is not { } cleans || cleans.Length != items.Length)
+                throw new InvalidDataException("Invalid GPU clean-batch reply.");
+            for (var i = 0; i < items.Length; i++)
+            {
+                if (cleans[i] is { } result)
+                    ValidateCleanResult(items[i].Area, items[i].Mask, result);
+            }
+            return;
+        }
         if (request.Area is not { } area) throw new InvalidDataException("Missing GPU area.");
         if (request.Kind == "mask")
         {
@@ -136,12 +168,16 @@ internal static class GpuAcceleration
                     throw new InvalidDataException("GPU mask exceeded its source region.");
             return;
         }
-        var result = reply.Clean ?? throw new InvalidDataException("Missing GPU image."); var patch = result.Patch;
+        ValidateCleanResult(area, request.Mask!, reply.Clean ?? throw new InvalidDataException("Missing GPU image."));
+    }
+    private static void ValidateCleanResult(CleanArea area, byte[] mask, CleanResult result)
+    {
+        var patch = result.Patch;
         if (patch.X != area.X || patch.Y != area.Y || patch.Width != area.Width || patch.Height != area.Height || patch.Image.Length is < 1 or > 8 * 1024 * 1024 || result.Preview.Length is < 1 or > 8 * 1024 * 1024)
             throw new InvalidDataException("GPU output differs from its crop.");
         using var image = Decode(patch.Image.ToArray(), area); using var preview = Decode(result.Preview, area);
         for (var y = 0; y < area.Height; y++) for (var x = 0; x < area.Width; x++)
-            if (request.Mask![y * area.Width + x] == 0 && image.GetPixel(x, y).Alpha != 0) throw new InvalidDataException("GPU changed pixels outside the mask.");
+            if (mask[y * area.Width + x] == 0 && image.GetPixel(x, y).Alpha != 0) throw new InvalidDataException("GPU changed pixels outside the mask.");
     }
     private static SKBitmap Decode(byte[] bytes, CleanArea area)
     {

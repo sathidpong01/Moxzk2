@@ -1,13 +1,16 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Threading.Channels;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Ocr;
 using Moxzk.Desktop.Processing;
+using Moxzk.Desktop.Processing.Gpu;
 using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
+using SkiaSharp;
 
 namespace Moxzk.Desktop;
 
@@ -79,32 +82,113 @@ public sealed partial class MainWindow
         var remaining = regions.Where(r => !readings.Any(v => v.Target.RegionId == r.Id)).ToArray();
         if (run.Recipe.Reader != ReadingEngine.Google)
         {
-            if (run.Recipe.Reader == ReadingEngine.OneOcr && remaining.Length > 0)
-                await OneOcr.EnsureReadyAsync(token);
-            foreach (var region in remaining)
+            if (remaining.Length > 0)
             {
-                token.ThrowIfCancellationRequested();
-                OcrSuggestion result;
+                if (run.Recipe.Reader == ReadingEngine.OneOcr)
+                    await OneOcr.EnsureReadyAsync(token);
+                var includePreview = !(run.McpStep && run.Recipe.Read == StepPolicy.Automatic);
+                // Decode the page artwork once into a shared immutable SKImage and slice crops in RAM.
+                using var pageImage = await Task.Run(() => SkiaBuffers.DecodeImage(
+                    page.Artwork, page.PixelWidth, page.PixelHeight,
+                    "ขนาดภาพไม่ตรงกับข้อมูลหน้านี้", "อ่านภาพต้นฉบับไม่ได้", msg => new OcrException(msg)), token);
+                var sliced = new (SourceRegion Region, SKBitmap Crop, int Left, int Top)[remaining.Length];
+                var rotatedJa = new List<SKBitmap>();
                 try
                 {
-                    var includePreview = !(run.McpStep && run.Recipe.Read == StepPolicy.Automatic);
-                    result = await LocalOcr.ReadLocalAsync(page, region, run.Recipe.Reader, allowEmpty: true, token, includePreview);
+                    for (var i = 0; i < remaining.Length; i++)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var region = remaining[i];
+                        var crop = LocalOcr.SliceCrop(pageImage, page.PixelWidth, page.PixelHeight, region, out var left, out var top);
+                        sliced[i] = (region, crop, left, top);
+                    }
+                    var preclassified = new ScriptGuess?[remaining.Length];
+                    var precomputedJa = new string?[remaining.Length];
+                    var degree = run.Recipe.Reader == ReadingEngine.OneOcr ? 1 : Math.Clamp(Environment.ProcessorCount - 1, 2, 4);
+
+                    if (GpuAcceleration.Enabled && run.Recipe.Reader is ReadingEngine.Local or ReadingEngine.Japanese)
+                    {
+                        if (run.Recipe.Reader == ReadingEngine.Local)
+                        {
+                            await AutoOcrModels.EnsureClassifierAsync(token);
+                            await Parallel.ForEachAsync(Enumerable.Range(0, remaining.Length),
+                                new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = token },
+                                (i, ct) =>
+                                {
+                                    preclassified[i] = OcrScriptClassifier.Detect(sliced[i].Crop, ct);
+                                    return ValueTask.CompletedTask;
+                                });
+                        }
+                        var jaIndices = new List<int>();
+                        var jaInputs = new List<JapaneseOcrInput>();
+                        for (var i = 0; i < remaining.Length; i++)
+                        {
+                            var assumed = run.Recipe.Reader == ReadingEngine.Japanese;
+                            var script = assumed ? new ScriptGuess("Japanese", "ch") : preclassified[i]!;
+                            if (!LocalOcr.ShouldTryPrimaryJapanese(sliced[i].Crop, sliced[i].Region.Kind, script, assumed))
+                                continue;
+                            var inputCrop = script.Script.EndsWith("-dn", StringComparison.Ordinal)
+                                ? LocalOcr.RotateUpsideDown(sliced[i].Crop)
+                                : sliced[i].Crop;
+                            if (!ReferenceEquals(inputCrop, sliced[i].Crop)) rotatedJa.Add(inputCrop);
+                            var dialogue = sliced[i].Region.Kind is TextRegionKind.Balloon or TextRegionKind.Unknown;
+                            jaIndices.Add(i);
+                            jaInputs.Add(new JapaneseOcrInput(inputCrop, dialogue, Inferred: false));
+                        }
+                        if (jaInputs.Count > 0)
+                        {
+                            await AutoOcrModels.EnsureBucketAsync("ja", token);
+                            var jaTexts = await JapaneseOcr.ReadBatchAsync(jaInputs, token);
+                            for (var k = 0; k < jaIndices.Count; k++)
+                                precomputedJa[jaIndices[k]] = jaTexts[k];
+                        }
+                    }
+
+                    var results = new OcrSuggestion?[remaining.Length];
+                    var errors = new string?[remaining.Length];
+                    await Parallel.ForEachAsync(Enumerable.Range(0, remaining.Length),
+                        new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = token },
+                        async (i, ct) =>
+                        {
+                            var item = sliced[i];
+                            try
+                            {
+                                results[i] = await LocalOcr.ReadCropLocalAsync(
+                                    item.Crop, item.Region, item.Left, item.Top,
+                                    run.Recipe.Reader, allowEmpty: true, ct, includePreview,
+                                    preclassified[i], precomputedJa[i]).ConfigureAwait(false);
+                            }
+                            catch (OcrException ex) when (run.Recipe.Read == StepPolicy.Automatic)
+                            {
+                                errors[i] = ex.Message;
+                            }
+                        });
+
+                    // Apply notes, cache previews, and append readings in deterministic region order.
+                    for (var i = 0; i < remaining.Length; i++)
+                    {
+                        var region = remaining[i];
+                        if (errors[i] is { } error)
+                        {
+                            run.Note(page.Id, region.Id, WorkflowStep.Read, error);
+                            readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), "", "empty", "und", ""));
+                            continue;
+                        }
+                        var result = results[i]!;
+                        if (result.ReviewCandidate.Length > 0 && string.IsNullOrWhiteSpace(region.Source))
+                            run.Note(page.Id, region.Id, WorkflowStep.Read, "ข้อความสั้นอาจเป็นเสียงประกอบ · ตรวจภาพก่อนใช้",
+                                result.ReviewCandidate, new(Document.DocumentId, page.Id, region.Id, region.X, region.Y,
+                                    region.Width, region.Height, region.Source));
+                        var preview = result.Preview.Length == 0 ? "" : await _automationCache!.PutAsync(result.Preview, token);
+                        readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
+                            result.Status, result.Language, preview));
+                    }
                 }
-                catch (OcrException ex) when (run.Recipe.Read == StepPolicy.Automatic)
+                finally
                 {
-                    run.Note(page.Id, region.Id, WorkflowStep.Read, ex.Message);
-                    readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), "", "empty", "und", ""));
-                    await SaveAutomationDraftAsync(job, new() { Complete = false, Readings = readings.ToArray() }, token);
-                    continue;
+                    foreach (var bmp in rotatedJa) bmp.Dispose();
+                    foreach (var item in sliced) item.Crop?.Dispose();
                 }
-                if (result.ReviewCandidate.Length > 0 && string.IsNullOrWhiteSpace(region.Source))
-                    run.Note(page.Id, region.Id, WorkflowStep.Read, "ข้อความสั้นอาจเป็นเสียงประกอบ · ตรวจภาพก่อนใช้",
-                        result.ReviewCandidate, new(Document.DocumentId, page.Id, region.Id, region.X, region.Y,
-                            region.Width, region.Height, region.Source));
-                var preview = result.Preview.Length == 0 ? "" : await _automationCache!.PutAsync(result.Preview, token);
-                readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
-                    result.Status, result.Language, preview));
-                await SaveAutomationDraftAsync(job, new() { Complete = false, Readings = readings.ToArray() }, token);
             }
         }
         else
@@ -184,6 +268,8 @@ public sealed partial class MainWindow
             Translation = new([.. outputs], memoryComplete ? memory : null, warnings), LetteringAppearances = appearances };
     }
 
+    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, string? Error = null);
+
     private async Task<WorkflowPayload?> PrepareAutomationCleanAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
         var run = _automationRun!;
@@ -191,46 +277,127 @@ public sealed partial class MainWindow
         if (regions.Length == 0) return null;
         if (page.Patches.Length + regions.Length > 128) throw new CleanException("หน้านี้จะเกิน 128 ชั้นแก้ภาพ · แบ่งงานหรือเอาชั้นแก้ภาพที่ไม่ได้ใช้ออกก่อน");
         var entries = job.Draft?.Clean.Where(entry => regions.Any(region => region.Id == entry.Region.Id)).ToList() ?? [];
-        foreach (var region in regions.Where(r => !entries.Any(e => e.Region.Id == r.Id)))
+        var pending = regions.Where(r => !entries.Any(e => e.Region.Id == r.Id)).ToArray();
+        if (pending.Length == 0) return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
+
+        var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
+        var timingLock = new object();
+        // Overlap CPU mask preparation (item i+1) with GPU/LaMa cleaning (item i) while keeping strict region order.
+        var channel = Channel.CreateBounded<PreparedCleanMask>(new BoundedChannelOptions(2)
         {
-            token.ThrowIfCancellationRequested();
+            SingleWriter = true,
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+
+        using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var producer = Task.Run(async () =>
+        {
+            Exception? failure = null;
             try
             {
-                var area = await MeasureWorkflowAsync(() => LocalClean.PrepareAsync(page, region, token),
-                    elapsed => job.Timing.Crop += elapsed);
-                // The worker holds one model. Prepare masks in the parent to keep LaMa warm across the run.
-                using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token);
-                var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateLocalAsync(area, region, token, areaBitmap),
-                    elapsed => job.Timing.Mask += elapsed);
-                var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
-                if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic) && areaBitmap is not null)
-                    await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, token), token);
-                if (!mask.Any(b => b != 0))
+                foreach (var region in pending)
                 {
-                    job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
-                    if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม");
+                    producerCts.Token.ThrowIfCancellationRequested();
+                    SKBitmap? areaBitmap = null;
+                    try
+                    {
+                        var area = await MeasureWorkflowAsync(() => LocalClean.PrepareAsync(page, region, producerCts.Token),
+                            elapsed => { lock (timingLock) job.Timing.Crop += elapsed; }).ConfigureAwait(false);
+                        areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), producerCts.Token).ConfigureAwait(false);
+                        var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateLocalAsync(area, region, producerCts.Token, areaBitmap),
+                            elapsed => { lock (timingLock) job.Timing.Mask += elapsed; }).ConfigureAwait(false);
+                        if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic) && areaBitmap is not null)
+                            await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, producerCts.Token), producerCts.Token).ConfigureAwait(false);
+                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, area, areaBitmap, mask), producerCts.Token).ConfigureAwait(false);
+                        areaBitmap = null; // Ownership transferred to consumer.
+                    }
+                    catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
+                    {
+                        areaBitmap?.Dispose();
+                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, null, null, null, ex.Message), producerCts.Token).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        areaBitmap?.Dispose();
+                        throw;
+                    }
+                }
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { channel.Writer.TryComplete(failure); }
+        }, CancellationToken.None);
+
+        try
+        {
+            await foreach (var item in channel.Reader.ReadAllAsync(token))
+            {
+                using var ownedBitmap = item.AreaBitmap;
+                if (item.Error is not null)
+                {
+                    run.Note(page.Id, item.Region.Id, job.Step, item.Error);
                     continue;
                 }
-                var result = await MeasureWorkflowAsync(() => LocalClean.GenerateForDetectedTextAsync(area, region, mask, token, includePreview: includePreview, predecodedSource: areaBitmap),
-                    elapsed => job.Timing.Clean += elapsed);
-                if (run.McpStep && region.Kind == TextRegionKind.Balloon)
-                {
-                    result = await Task.Run(() => ResidualInk.RepairDialogue(area, region, page, result, token, areaBitmap), token);
-                    foreach (var prior in entries.Where(e => e.Included && e.Region.Kind == TextRegionKind.Balloon &&
-                        e.Region.X < region.X + region.Width && e.Region.X + e.Region.Width > region.X &&
-                        e.Region.Y < region.Y + region.Height && e.Region.Y + e.Region.Height > region.Y))
-                        result = await Task.Run(() => ResidualInk.MergeOverlap(area, result,
-                            new CleanPatch(prior.PatchId, prior.X, prior.Y, prior.Width, prior.Height,
-                                _automationCache!.Read(prior.PatchHash)), token), token);
-                }
-                if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
-                    result.Backend != CleanBackend.FlatFill &&
-                    await Task.Run(() => ResidualInk.Damaged(area, region, result, token, areaBitmap), token))
-                {
-                    job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
-                    run.Note(page.Id, region.Id, job.Step, "damagedBackground · เก็บภาพเดิมไว้ ตรวจคำแปลที่ซ้อนต้นฉบับ");
-                    continue;
-                }
+                var entry = await PrepareCleanRegionAsync(run, job, page, item, includePreview, entries, timingLock, token);
+                if (entry is not null) entries.Add(entry);
+            }
+            await producer;
+        }
+        finally
+        {
+            producerCts.Cancel();
+            while (channel.Reader.TryRead(out var leftover))
+                leftover.AreaBitmap?.Dispose();
+            try { await producer; } catch (OperationCanceledException) { }
+        }
+        return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
+    }
+
+    // Isolated per-region clean execution helper so tiled CleanResult[] integration stays localized at merge.
+    private async Task<WorkflowCleanDraft?> PrepareCleanRegionAsync(
+        WorkflowRun run,
+        WorkflowJob job,
+        PageDocument page,
+        PreparedCleanMask item,
+        bool includePreview,
+        IReadOnlyList<WorkflowCleanDraft> priorEntries,
+        object timingLock,
+        CancellationToken token)
+    {
+        var region = item.Region;
+        var area = item.Area!;
+        var mask = item.Mask!;
+        var areaBitmap = item.AreaBitmap;
+        try
+        {
+            if (!mask.Any(b => b != 0))
+            {
+                job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
+                if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม");
+                return null;
+            }
+            var result = await MeasureWorkflowAsync(() => LocalClean.GenerateForDetectedTextAsync(area, region, mask, token, includePreview: includePreview, predecodedSource: areaBitmap),
+                elapsed => { lock (timingLock) job.Timing.Clean += elapsed; });
+            if (run.McpStep && region.Kind == TextRegionKind.Balloon)
+            {
+                result = await Task.Run(() => ResidualInk.RepairDialogue(area, region, page, result, token, areaBitmap), token);
+                foreach (var prior in priorEntries.Where(e => e.Included && e.Region.Kind == TextRegionKind.Balloon &&
+                    e.Region.X < region.X + region.Width && e.Region.X + e.Region.Width > region.X &&
+                    e.Region.Y < region.Y + region.Height && e.Region.Y + e.Region.Height > region.Y))
+                    result = await Task.Run(() => ResidualInk.MergeOverlap(area, result,
+                        new CleanPatch(prior.PatchId, prior.X, prior.Y, prior.Width, prior.Height,
+                            _automationCache!.Read(prior.PatchHash)), token), token);
+            }
+            if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
+                result.Backend != CleanBackend.FlatFill &&
+                await Task.Run(() => ResidualInk.Damaged(area, region, result, token, areaBitmap), token))
+            {
+                job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
+                run.Note(page.Id, region.Id, job.Step, "damagedBackground · เก็บภาพเดิมไว้ ตรวจคำแปลที่ซ้อนต้นฉบับ");
+                return null;
+            }
+            lock (timingLock)
+            {
                 switch (result.Backend)
                 {
                     case CleanBackend.FlatFill: job.Timing.FlatFills++; break;
@@ -238,15 +405,19 @@ public sealed partial class MainWindow
                     case CleanBackend.Cpu: job.Timing.CpuCleans++; break;
                 }
                 if (result.FellBackToCpu) job.Timing.GpuFallbacks++;
-                entries.Add(new(region, area.X, area.Y, area.Width, area.Height, await _automationCache!.PutAsync(area.Image, token),
-                    await _automationCache.PutAsync(mask, token), await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
-                    !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
-                await SaveAutomationDraftAsync(job, new() { Complete = false, Clean = entries.ToArray() }, token);
             }
-            catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
-            { run.Note(page.Id, region.Id, job.Step, ex.Message); }
+            return new WorkflowCleanDraft(region, area.X, area.Y, area.Width, area.Height,
+                await _automationCache!.PutAsync(area.Image, token),
+                await _automationCache.PutAsync(mask, token),
+                await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
+                !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token),
+                result.Patch.Id);
         }
-        return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
+        catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
+        {
+            run.Note(page.Id, region.Id, job.Step, ex.Message);
+            return null;
+        }
     }
 
     internal static bool CanClean(WorkflowRun run, PageDocument page, SourceRegion region)

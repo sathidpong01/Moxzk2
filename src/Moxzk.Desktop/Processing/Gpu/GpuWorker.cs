@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
+using Moxzk.Desktop.Ocr;
 
 namespace Moxzk.Desktop.Processing.Gpu;
 
@@ -45,12 +47,18 @@ internal static class GpuWorker
                 catch (Exception ex) when (ex is CleanException or OnnxRuntimeException or IOException or ArgumentException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
                 { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); reply = new(false, "GPU ประมวลผลไม่ได้ · ใช้ CPU แทน"); }
                 await GpuProtocol.WriteAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
-                if (!reply.Success && !reply.LowMemory) return 5;
+                if (!reply.Success && !reply.LowMemory && !reply.FallbackToCpu) return 5;
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or OnnxRuntimeException or BadImageFormatException)
         { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); return 6; }
-        finally { LocalClean.ReleaseResources(); CleanMaskSuggestion.ReleaseResources(); }
+        finally
+        {
+            LocalClean.ReleaseResources();
+            CleanMaskSuggestion.ReleaseResources();
+            LocalDetection.ReleaseResources();
+            JapaneseOcr.ReleaseResources();
+        }
     }
     private static System.Diagnostics.Process? WatchParent()
     {
@@ -85,24 +93,17 @@ internal static class GpuWorker
             if (result.First().AsTensor<float>().Any(v => Math.Abs(v - 2) > .001)) return new(false, "ทดสอบ GPU ไม่ผ่าน");
             return new(true);
         }
-        if (_plan is null || request.Kind is not ("clean" or "mask") || request.Area is not { } area || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.Image.Length is < 1 or > 8 * 1024 * 1024)
+        if (_plan is null)
+            return new(false, "คำขอประมวลผลบน GPU ไม่ถูกต้อง");
+        var stage = GpuMemoryPlan.StageOf(request.Kind);
+        if (request.Kind is "detect-page") return await ExecuteDetectPageAsync(request, stage).ConfigureAwait(false);
+        if (request.Kind is "ocr-ja-batch") return await ExecuteOcrJaBatchAsync(request, stage).ConfigureAwait(false);
+        if (request.Kind is "clean-batch") return await ExecuteCleanBatchAsync(request, stage).ConfigureAwait(false);
+        if (request.Kind is not ("clean" or "mask") || request.Area is not { } area || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.Image.Length is < 1 or > 8 * 1024 * 1024)
             return new(false, "คำขอประมวลผลบน GPU ไม่ถูกต้อง");
         var estimate = GpuMemoryPlan.Estimate(request.Kind, area.Width, area.Height);
-        if (_residentKind != request.Kind) ReleaseCache();
-        var (totalBytes, freeBytes) = Memory();
-        var current = GpuMemoryPlan.Create(totalBytes, Math.Min(totalBytes, freeBytes + _residentBytes));
-        // Recreate a warm session only when a larger job needs a larger arena. A
-        // released model returns its arena before we inspect free memory again.
-        if (current is null || estimate > current.Budget(request.Kind) || estimate > _plan.Budget(request.Kind))
-        {
-            ReleaseCache();
-            (totalBytes, freeBytes) = Memory();
-            current = GpuMemoryPlan.Create(totalBytes, freeBytes);
-        }
-        if (current is null || estimate > current.Budget(request.Kind))
-            return new(false, $"กรอบนี้ต้องการ VRAM ประมาณ {estimate / GpuMemoryPlan.MiB:N0} MiB · ว่าง {freeBytes / GpuMemoryPlan.MiB:N0} MiB · ใช้ CPU", LowMemory: true);
-        if (_residentKind is null) _plan = current;
-        var before = freeBytes;
+        if (!PrepareStage(stage, request.Kind, estimate, out var budgetReply, out var before))
+            return budgetReply!;
         GpuReply reply;
         if (request.Kind == "clean")
         {
@@ -114,13 +115,137 @@ internal static class GpuWorker
             if (request.Region is null) return new(false, "ไม่พบกรอบต้นฉบับ");
             reply = new(true, Mask: await CleanMaskSuggestion.CreateAsync(area, request.Region).ConfigureAwait(false));
         }
-        _residentKind = request.Kind;
+        _residentKind = stage;
         _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan.Budget(request.Kind));
         return reply;
     }
+
+    private static bool PrepareStage(string stage, string kind, long estimate, out GpuReply? errorReply, out long freeBefore)
+    {
+        if (_residentKind != stage) ReleaseCache();
+        var (totalBytes, freeBytes) = Memory();
+        var current = GpuMemoryPlan.Create(totalBytes, Math.Min(totalBytes, freeBytes + _residentBytes));
+        // Recreate a warm session only when a larger job needs a larger arena. A
+        // released model returns its arena before we inspect free memory again.
+        if (current is null || estimate > current.Budget(kind) || estimate > _plan!.Budget(kind))
+        {
+            ReleaseCache();
+            (totalBytes, freeBytes) = Memory();
+            current = GpuMemoryPlan.Create(totalBytes, freeBytes);
+        }
+        if (current is null || estimate > current.Budget(kind))
+        {
+            errorReply = new(false, $"กรอบนี้ต้องการ VRAM ประมาณ {estimate / GpuMemoryPlan.MiB:N0} MiB · ว่าง {freeBytes / GpuMemoryPlan.MiB:N0} MiB · ใช้ CPU", LowMemory: true);
+            freeBefore = freeBytes;
+            return false;
+        }
+        if (_residentKind is null) _plan = current;
+        errorReply = null;
+        freeBefore = freeBytes;
+        return true;
+    }
+
+    private static Task<GpuReply> ExecuteDetectPageAsync(GpuRequest request, string stage)
+    {
+        if (request.Detect is not { } detect || detect.Artwork.Length is < 1 or > 32 * 1024 * 1024 ||
+            detect.Width < 1 || detect.Height < 1 || (long)detect.Width * detect.Height > 32_000_000)
+            return Task.FromResult(new GpuReply(false, "คำขอตรวจจับบน GPU ไม่ถูกต้อง"));
+        var estimate = GpuMemoryPlan.Estimate(request.Kind, detect.Width, detect.Height);
+        if (!PrepareStage(stage, request.Kind, estimate, out var budgetReply, out var before))
+            return Task.FromResult(budgetReply!);
+        try
+        {
+            var detections = LocalDetection.DetectInWorker(detect, CancellationToken.None);
+            _residentKind = stage;
+            _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan!.Budget(request.Kind));
+            return Task.FromResult(new GpuReply(true, Detections: detections));
+        }
+        catch (Exception ex) when (IsOutOfMemory(ex))
+        {
+            ReleaseCache();
+            return Task.FromResult(new GpuReply(false, "VRAM ไม่พอสำหรับตรวจจับหน้านี้ · ใช้ CPU", LowMemory: true));
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or DetectionException or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"detect-page GPU fallback: {ex.GetType().Name}: {ex.Message}");
+            ReleaseCache();
+            return Task.FromResult(new GpuReply(false, "ตรวจจับบน GPU ไม่รองรับ · ใช้ CPU แทน", FallbackToCpu: true));
+        }
+    }
+
+    private static Task<GpuReply> ExecuteOcrJaBatchAsync(GpuRequest request, string stage)
+    {
+        if (request.OcrItems is not { Length: >= 1 and <= 64 } items)
+            return Task.FromResult(new GpuReply(false, "คำขอ OCR ญี่ปุ่นบน GPU ไม่ถูกต้อง"));
+        var estimate = GpuMemoryPlan.Estimate(request.Kind, 224, 224);
+        if (!PrepareStage(stage, request.Kind, estimate, out var budgetReply, out var before))
+            return Task.FromResult(budgetReply!);
+        try
+        {
+            var texts = JapaneseOcr.ReadBatchInWorker(items, CancellationToken.None);
+            _residentKind = stage;
+            _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan!.Budget(request.Kind));
+            return Task.FromResult(new GpuReply(true, Texts: texts));
+        }
+        catch (Exception ex) when (IsOutOfMemory(ex))
+        {
+            ReleaseCache();
+            return Task.FromResult(new GpuReply(false, "VRAM ไม่พอสำหรับอ่านญี่ปุ่น · ใช้ CPU", LowMemory: true));
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or IOException or InvalidOperationException or FileNotFoundException)
+        {
+            Console.Error.WriteLine($"ocr-ja-batch GPU fallback: {ex.GetType().Name}: {ex.Message}");
+            ReleaseCache();
+            return Task.FromResult(new GpuReply(false, "อ่านญี่ปุ่นบน GPU ไม่รองรับ · ใช้ CPU แทน", FallbackToCpu: true));
+        }
+    }
+
+    private static async Task<GpuReply> ExecuteCleanBatchAsync(GpuRequest request, string stage)
+    {
+        if (request.CleanItems is not { Length: >= 1 and <= 64 } items)
+            return new(false, "คำขอ clean-batch บน GPU ไม่ถูกต้อง");
+        foreach (var item in items)
+        {
+            if (item.Area.Width is < 1 or > 1024 || item.Area.Height is < 1 or > 1024 ||
+                item.Area.Image.Length is < 1 or > 8 * 1024 * 1024 ||
+                item.Mask.Length != item.Area.Width * item.Area.Height)
+                return new(false, "รายการ clean-batch ไม่ถูกต้อง");
+        }
+        var results = new CleanResult?[items.Length];
+        var anyOom = false;
+        var anySuccess = false;
+        for (var i = 0; i < items.Length; i++)
+        {
+            var item = items[i];
+            if (!item.Mask.Any(b => b != 0)) continue;
+            var estimate = GpuMemoryPlan.Estimate("clean", item.Area.Width, item.Area.Height);
+            if (!PrepareStage(stage, "clean", estimate, out _, out var before))
+            {
+                anyOom = true;
+                continue;
+            }
+            try
+            {
+                results[i] = await LocalClean.GenerateAsync(item.Area, item.Mask).ConfigureAwait(false);
+                _residentKind = stage;
+                _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan!.Budget("clean"));
+                anySuccess = true;
+            }
+            catch (Exception ex) when (IsOutOfMemory(ex))
+            {
+                ReleaseCache();
+                anyOom = true;
+            }
+        }
+        if (!anySuccess && anyOom)
+            return new(false, "VRAM ไม่พอสำหรับ clean-batch · ใช้ CPU", LowMemory: true);
+        return new(true, Cleans: results, LowMemory: anyOom);
+    }
+
     private static void ReleaseCache()
     {
-        if (!LocalClean.ReleaseCachedModel() || !CleanMaskSuggestion.ReleaseCachedModel())
+        if (!LocalClean.ReleaseCachedModel() || !CleanMaskSuggestion.ReleaseCachedModel() ||
+            !LocalDetection.ReleaseCachedModel() || !JapaneseOcr.ReleaseCachedModel())
             throw new InvalidOperationException("GPU model is still in use.");
         _residentKind = null; _residentBytes = 0;
     }
