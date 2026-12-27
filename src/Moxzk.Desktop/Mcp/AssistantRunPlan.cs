@@ -123,4 +123,19 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     {
         Reader = ReadingEngine.Local, Translate = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip
     };
+
+    public static IReadOnlyList<Guid[]> PartitionWindows(IReadOnlyList<Guid> pageIds, int windowSize = McpProtocol.BatchPages)
+    {
+        if (pageIds.Count == 0) return [];
+        var size = Math.Clamp(windowSize, 1, McpProtocol.BatchPages);
+        var windows = new List<Guid[]>((pageIds.Count + size - 1) / size);
+        for (var i = 0; i < pageIds.Count; i += size)
+        {
+            var count = Math.Min(size, pageIds.Count - i);
+            var slice = new Guid[count];
+            for (var j = 0; j < count; j++) slice[j] = pageIds[i + j];
+            windows.Add(slice);
+        }
+        return windows;
+    }
 }

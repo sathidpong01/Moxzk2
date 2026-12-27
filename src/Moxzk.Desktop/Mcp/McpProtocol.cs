@@ -70,7 +70,9 @@ public static class McpProtocol
     public const int MinimumRepairFont = 12;
     public const int MaximumRepairFont = 999;
     public const int MaximumRepairOutline = 64;
-    public const int BatchPages = 5;
+    public const int BatchPages = 15;
+    public const int BatchMaxFrames = 100;
+    public const long BatchMaxImageBytes = 8L * 1024 * 1024; // 8 MiB target encoded budget per window
     public const int MaxMessageBytes = 32 * 1024 * 1024; // 33,554,432 bytes
 
     public static readonly JsonSerializerOptions WireJson = new()

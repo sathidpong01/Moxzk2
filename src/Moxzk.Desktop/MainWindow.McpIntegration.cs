@@ -37,6 +37,8 @@ public sealed partial class MainWindow
     internal Func<string?>? LocateAssistantCliOverride { get; set; }
     internal Func<CancellationToken, Task<(bool Success, string Message, string? Warning)>>? PrepareAssistantEnvOverride { get; set; }
     internal Func<AssistantLaunchOptions, Process?>? LaunchAssistantOverride { get; set; }
+    internal bool PreRunLocalPrepBeforeAssistant { get; set; }
+    internal bool UseStatelessWindowedRunner { get; set; } = true;
 
     internal bool IsMcpEnabled => _applicationPreferences.McpEnabled;
     internal bool IsGoogleApiEnabled => _applicationPreferences.GoogleApiEnabled;
@@ -216,10 +218,10 @@ public sealed partial class MainWindow
         return CaptureAssistantPlan() is { } plan ? AssistantPrompt(plan) : "";
     }
 
-    private string AssistantPrompt(AssistantRunPlan plan) =>
+    private string AssistantPrompt(AssistantRunPlan plan, bool isLocalPrepped = false) =>
         plan.Mode == AssistantRunMode.Polish
             ? BuildPolishPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds)
-            : BuildAntigravityPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe);
+            : BuildAntigravityPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe, isLocalPrepped);
 
     private PageDocument[] PolishPages(Guid[] scope)
     {
@@ -332,6 +334,7 @@ public sealed partial class MainWindow
     private void InvalidateAssistant()
     {
         _assistantPreparation?.Cancel();
+        CancelMcpPipeline();
         _assistantSession = null;
         _installPlan = null;
     }
@@ -417,6 +420,22 @@ public sealed partial class MainWindow
                 Notify(ToastActivity.Translate, ToastKind.Error, "เตรียมผู้ช่วยแปลไม่สำเร็จ", details: message);
                 return;
             }
+            var isLocalPrepped = false;
+            if (PreRunLocalPrepBeforeAssistant && install is null && plan.Mode == AssistantRunMode.Translate &&
+                (plan.Recipe.Detect == StepPolicy.Automatic || plan.Recipe.Read == StepPolicy.Automatic))
+            {
+                var (prepOk, _, prepError) = await PreRunLocalPrepAsync(plan.PageIds.ToHashSet(), plan.Recipe, cancellation.Token);
+                if (!prepOk)
+                {
+                    Notify(ToastActivity.Translate, ToastKind.Warning, "เตรียมกรอบและอ่านข้อความล่วงหน้าไม่สำเร็จ", details: prepError);
+                }
+                else
+                {
+                    isLocalPrepped = true;
+                    foreach (var p in Document.Pages.Where(p => plan.PageIds.Contains(p.Id)))
+                        plan.Advance(p);
+                }
+            }
             var modeReady = plan.Mode == AssistantRunMode.Polish ? IsMcpEnabled : UsesMcpTranslationPath;
             var recipeValid = plan.Mode == AssistantRunMode.Polish || GuidedRecipe == plan.Recipe;
             if (!IsMcpHostRunning || !modeReady || _fileOperation || IsProcessing ||
@@ -425,9 +444,12 @@ public sealed partial class MainWindow
                 Notify(ToastActivity.Translate, ToastKind.Warning, "ข้อมูลเปลี่ยนระหว่างเตรียมผู้ช่วย · กรุณาเริ่มใหม่");
                 return;
             }
-            LaunchAssistantCore(new(AssistantPrompt(plan), cliPath, AssistantCliSetup.WorkspaceDirectory,
+            IReadOnlyList<string>? windowPrompts = null;
+            if (UseStatelessWindowedRunner && plan.Mode == AssistantRunMode.Translate && plan.PageIds.Length > McpProtocol.BatchPages)
+                windowPrompts = BuildStatelessWindowPrompts($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe, McpProtocol.BatchPages, isLocalPrepped);
+            LaunchAssistantCore(new(AssistantPrompt(plan, isLocalPrepped), cliPath, AssistantCliSetup.WorkspaceDirectory,
                 _applicationPreferences.ResolveAssistantModelId(), _applicationPreferences.AssistantEffort,
-                install is not null, McpProjectName, plan.Id), warning, plan);
+                install is not null, McpProjectName, plan.Id, windowPrompts), warning, plan);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         finally

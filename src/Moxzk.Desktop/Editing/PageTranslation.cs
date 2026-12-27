@@ -475,7 +475,8 @@ public sealed partial class EditorDocument
             Pages.TakeWhile(p => p.Id != page.Id).Select(p => p.Id).SequenceEqual(target.Predecessors));
 
     public bool TryApplyPageTranslation(PageTranslationTarget target, IReadOnlyList<PreparedTranslation> outputs,
-        TranslationReference reference, string language, MemoryUpdate? memory, bool collectMemory, string fontFamily = TextObject.DefaultFontFamily)
+        TranslationReference reference, string language, MemoryUpdate? memory, bool collectMemory, string fontFamily = TextObject.DefaultFontFamily,
+        StoryBible? storyBible = null)
     {
         if (!TextObject.IsValidFontFamily(fontFamily) || Story.Accumulate != reference.Owner.Accumulate || !IsCurrentPageTranslation(target, reference.Owner.Accumulate) ||
             reference.Owner.Accumulate && PageTranslation.Reference(Pages, reference.Owner with { Memories = Story.Memories }, target.PageId, language).PrefixStamp != reference.PrefixStamp)
@@ -536,6 +537,12 @@ public sealed partial class EditorDocument
             memory ??= new(fallbackLabel + PageTranslation.Summaries(target.Frames.Select(f => f.Source), 2000 - fallbackLabel.Length), []);
             var record = new PageMemory(page.Id, PageTranslation.SourceStamp(updated), reference.PrefixStamp, reference.OwnerStamp, memory.Summary, memory.Terms);
             story = story with { Memories = [.. story.Memories.Where(m => m.PageId != page.Id), record] };
+            story.Validate();
+        }
+        if (storyBible is { IsEmpty: false })
+        {
+            var mergedBible = (story.Bible ?? StoryBible.Empty).Merge(storyBible);
+            story = story with { Bible = StoryBible.Normalize(mergedBible) };
             story.Validate();
         }
         var next = Pages.Replace(page, updated);

@@ -42,7 +42,7 @@ public sealed partial class McpWorkspaceBridge
     private async Task<McpWireResponse> ApplyVisualReviewAsync(JsonElement? args, CancellationToken token)
     {
         if (!BatchPages(args, false, out var document, out var pages))
-            return McpWireResponse.Failure("ระบุ documentId และ pages 1–5 หน้าที่ไม่ซ้ำกัน");
+            return McpWireResponse.Failure($"ระบุ documentId และ pages 1–{MaxBatchPages} หน้าที่ไม่ซ้ำกัน");
         var results = new List<object>();
         foreach (var (pageId, item) in pages)
         {
@@ -166,14 +166,15 @@ public sealed partial class McpWorkspaceBridge
     private async Task<McpWireResponse> VisualBatchAsync(JsonElement? args, bool review, CancellationToken token)
     {
         if (!BatchPages(args, review, out var document, out var pages))
-            return McpWireResponse.Failure("ระบุ documentId และหน้า 1–5 หน้าที่ไม่ซ้ำกัน");
+            return McpWireResponse.Failure($"ระบุ documentId และหน้า 1–{MaxBatchPages} หน้าที่ไม่ซ้ำกัน");
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
             _window.Document.DocumentId, _window.Document.Pages, _window.McpImageRequestMiB));
         if (snapshot.DocumentId != document || pages.Keys.Any(id => !snapshot.Pages.Any(p => p.Id == id)))
             return McpWireResponse.Failure("ไม่พบหน้าที่ขอในโปรเจกต์นี้");
         var blocks = new List<McpContentBlock>();
         var flagged = new HashSet<Guid>();
-        var budget = (Math.Clamp(snapshot.McpImageRequestMiB, 1, 16) * 1024L * 1024 - 128 * 1024) / pages.Count;
+        var windowCapBytes = Math.Min(Math.Clamp(snapshot.McpImageRequestMiB, 1, 16) * 1024L * 1024, McpProtocol.BatchMaxImageBytes);
+        var budget = Math.Max(64 * 1024L, (windowCapBytes - 128 * 1024) / pages.Count);
         foreach (var (pageId, item) in pages)
         {
             token.ThrowIfCancellationRequested();
@@ -245,7 +246,7 @@ public sealed partial class McpWorkspaceBridge
         };
         // Manually placed text can collide without a source region to crop.
         var needsReview = collisions.Length > 0 || issues.Any(i => i.Severity != "info");
-        if (rows.Length == 0) return (McpWireResponse.SuccessJson(meta), needsReview);
+        if (rows.Length == 0 || status == "pass") return (McpWireResponse.SuccessJson(meta), needsReview);
         using var final = await RenderOverlayAsync(page, token).ConfigureAwait(false);
         const int cell = 300;
         using var sheet = new SKBitmap(cell * 3, cell * rows.Length);
@@ -270,9 +271,9 @@ public sealed partial class McpWorkspaceBridge
             col++;
         }
         canvas.Flush();
-        var (bytes, _, _) = EncodeImageWithinBudget(sheet, sheet.Width, budget, SKEncodedImageFormat.Png, 100, token);
+        var (bytes, _, _) = EncodeImageWithinBudget(sheet, sheet.Width, budget, SKEncodedImageFormat.Jpeg, ReviewSheetJpegQuality, token);
         if (bytes == null) return (McpWireResponse.Failure("ภาพตรวจใหญ่เกินไป · ลดจำนวนหน้า"), true);
-        return (McpWireResponse.SuccessBlocks(new("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
+        return (McpWireResponse.SuccessBlocks(new("image", Data: Convert.ToBase64String(bytes), MimeType: "image/jpeg"),
             new("text", Text: JsonSerializer.Serialize(meta, McpProtocol.PayloadJson))), needsReview);
     }
 }

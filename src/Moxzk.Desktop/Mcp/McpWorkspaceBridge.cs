@@ -20,9 +20,10 @@ public sealed partial class McpWorkspaceBridge
     internal const int PacketSummaryRecentEntryMaxCharacters = PageTranslation.SummaryRecentEntryMaxCharacters;
     internal const int PacketSummaryOlderEntryMaxCharacters = PageTranslation.SummaryOlderEntryMaxCharacters;
     internal const int MaxBatchPages = McpProtocol.BatchPages;
-    internal const int DefaultFullPageVisualMaxWidth = 960;
+    internal const int DefaultFullPageVisualMaxWidth = 720;
     internal const int DefaultRegionVisualMaxWidth = 1280;
-    internal const int FullPageVisualJpegQuality = 82;
+    internal const int FullPageVisualJpegQuality = 78;
+    internal const int ReviewSheetJpegQuality = 82;
 
     private const string EditingGuardMessage = "ผู้ใช้กำลังแก้ไขหน้านี้อยู่ กรุณารอสักครู่แล้วลองใหม่";
 
@@ -134,7 +135,15 @@ public sealed partial class McpWorkspaceBridge
             documentId = snapshot.DocumentId, projectName = snapshot.ProjectName,
             selectedPageId = _plan is null || snapshot.SelectedPageId is { } selected && _plan.PageIds.Contains(selected) ? snapshot.SelectedPageId : null,
             language = snapshot.Language, isProcessing = snapshot.IsProcessing,
-            storySummary = new { hasNotes = !string.IsNullOrWhiteSpace(snapshot.Story.Notes), hasGlossary = !string.IsNullOrWhiteSpace(snapshot.Story.Glossary), accumulate = snapshot.Story.Accumulate, memoryCount = snapshot.Story.Memories.Length },
+            storySummary = new
+            {
+                hasNotes = !string.IsNullOrWhiteSpace(snapshot.Story.Notes),
+                hasGlossary = !string.IsNullOrWhiteSpace(snapshot.Story.Glossary),
+                accumulate = snapshot.Story.Accumulate,
+                memoryCount = snapshot.Story.Memories.Length,
+                hasStoryBible = snapshot.Story.HasBible,
+                storyBibleChars = snapshot.Story.Bible?.TotalLength ?? 0
+            },
             pages
         });
     }
@@ -146,6 +155,7 @@ public sealed partial class McpWorkspaceBridge
         return McpWireResponse.SuccessJson(new
         {
             documentId, notes = story.Notes, glossary = story.Glossary, accumulate = story.Accumulate,
+            storyBible = SerializeStoryBible(story.Bible),
             memories = story.Memories.Select(m => new { pageId = m.PageId, summary = m.Summary, terms = m.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray() }).ToArray()
         });
     }
@@ -157,17 +167,38 @@ public sealed partial class McpWorkspaceBridge
         var hasNotes = TryGetString(args, "notes", out var notes);
         var hasGlossary = TryGetString(args, "glossary", out var glossary);
         var hasAccumulate = TryGetBool(args, "accumulate", out var accumulate);
-        if (!hasNotes && !hasGlossary && !hasAccumulate) return McpWireResponse.Failure("ต้องระบุอย่างน้อยหนึ่งฟิลด์ (notes, glossary, accumulate)");
+        var hasBible = args is { ValueKind: JsonValueKind.Object } argObj && argObj.TryGetProperty("storyBible", out _);
+        StoryBible? bibleUpdate = null;
+        if (hasBible && !TryParseStoryBible(args, out bibleUpdate, out var bibleErr))
+            return McpWireResponse.Failure(bibleErr);
+        if (!hasNotes && !hasGlossary && !hasAccumulate && !hasBible) return McpWireResponse.Failure("ต้องระบุอย่างน้อยหนึ่งฟิลด์ (notes, glossary, accumulate, storyBible)");
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (_window.Document.DocumentId != documentId) return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
             if (_window.McpIsBusyOrProcessing) return McpWireResponse.Failure("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน");
             var current = _window.Document.Story;
-            var next = current with { Notes = hasNotes ? notes ?? "" : current.Notes, Glossary = hasGlossary ? glossary ?? "" : current.Glossary, Accumulate = hasAccumulate ? accumulate : current.Accumulate };
+            var nextBible = hasBible
+                ? StoryBible.Normalize(bibleUpdate is null ? null : (current.Bible ?? StoryBible.Empty).Merge(bibleUpdate))
+                : current.Bible;
+            var next = current with
+            {
+                Notes = hasNotes ? notes ?? "" : current.Notes,
+                Glossary = hasGlossary ? glossary ?? "" : current.Glossary,
+                Accumulate = hasAccumulate ? accumulate : current.Accumulate,
+                Bible = nextBible
+            };
             try { next.Validate(); }
             catch (InvalidDataException ex) { return McpWireResponse.Failure(ex.Message); }
             _window.Document.UpdateStory(next);
-            return McpWireResponse.SuccessJson(new { updated = true, documentId, hasNotes = !string.IsNullOrWhiteSpace(next.Notes), hasGlossary = !string.IsNullOrWhiteSpace(next.Glossary), accumulate = next.Accumulate });
+            return McpWireResponse.SuccessJson(new
+            {
+                updated = true, documentId,
+                hasNotes = !string.IsNullOrWhiteSpace(next.Notes),
+                hasGlossary = !string.IsNullOrWhiteSpace(next.Glossary),
+                accumulate = next.Accumulate,
+                hasStoryBible = next.HasBible,
+                storyBibleChars = next.Bible?.TotalLength ?? 0
+            });
         });
     }
 
@@ -243,14 +274,15 @@ public sealed partial class McpWorkspaceBridge
                 language = snapshot.Language,
                 defaultFontSize = Math.Round(TextObject.InitialFontSize(page.PixelWidth), 1),
                 readableMinFontSize = Math.Round(ReadableMinimumFontSize(page.PixelWidth), 1),
-                thaiGuidance = compact ? null : ThaiLetteringInstruction,
+                thaiGuidance = ThaiLetteringInstruction,
                 owner = compact ? null : SerializeOwner(reference),
+                storyBible = SerializeStoryBible(reference.Owner.Bible),
                 automatic = new
                 {
                     summary = boundedSummary.Summary,
                     summaryMeta = SerializeSummaryMeta(boundedSummary),
                     terms = reference.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
-                    neighboringDialogue = compact ? null : reference.NeighboringDialogue
+                    neighboringDialogue = reference.NeighboringDialogue
                 },
                 visualReview = VisualReview(page),
                 reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
@@ -267,7 +299,7 @@ public sealed partial class McpWorkspaceBridge
         var replaceExisting = TryGetBool(args, "replaceExisting", out var replaceFlag) && replaceFlag;
         var compact = TryGetBool(args, "compact", out var compactFlag) && compactFlag;
         if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("pageIds", out var idsEl) || idsEl.ValueKind != JsonValueKind.Array)
-            return McpWireResponse.Failure("กรุณาระบุ pageIds เป็นรายการ UUID (1 ถึง 5 หน้า)");
+            return McpWireResponse.Failure($"กรุณาระบุ pageIds เป็นรายการ UUID (1 ถึง {MaxBatchPages} หน้า)");
 
         var requestedIds = new List<Guid>();
         var seen = new HashSet<Guid>();
@@ -304,14 +336,28 @@ public sealed partial class McpWorkspaceBridge
             foreach (var term in reference.Terms) mergedTerms.TryAdd(term.Source, term);
 
             var pagePayloads = new List<object>(resolved.Count);
+            var deferredPageIds = new List<Guid>();
+            var totalFrames = 0;
             foreach (var (page, pageIndex) in resolved)
             {
                 token.ThrowIfCancellationRequested();
                 var target = PageTranslation.Capture(snapshot.DocumentId, snapshot.Pages, page.Id, replaceExisting: replaceExisting);
+                var orderedFrames = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), BuildReadNoteMap(snapshot.ReadNotes, page));
+                // Dynamic frame cap (~100 frames per window). Always include at least 1 page so dense pages cannot deadlock.
+                if (pagePayloads.Count > 0 && totalFrames + orderedFrames.Count > McpProtocol.BatchMaxFrames)
+                {
+                    deferredPageIds.Add(page.Id);
+                    continue;
+                }
+                if (deferredPageIds.Count > 0)
+                {
+                    deferredPageIds.Add(page.Id);
+                    continue;
+                }
+                totalFrames += orderedFrames.Count;
                 if (page.Id != firstPage.Id)
                     foreach (var term in PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language).Terms)
                         mergedTerms.TryAdd(term.Source, term);
-                var orderedFrames = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), BuildReadNoteMap(snapshot.ReadNotes, page));
                 pagePayloads.Add(new
                 {
                     pageId = page.Id, pageIndex = pageIndex + 1, pageName = page.Name,
@@ -326,14 +372,19 @@ public sealed partial class McpWorkspaceBridge
             return new
             {
                 documentId = snapshot.DocumentId, language = snapshot.Language, compact, shortFrameIds = true,
-                thaiGuidance = compact ? null : ThaiLetteringInstruction,
+                batchTruncated = deferredPageIds.Count > 0,
+                maxFramesPerBatch = McpProtocol.BatchMaxFrames,
+                totalFrames,
+                deferredPageIds = deferredPageIds.Count > 0 ? deferredPageIds : null,
+                thaiGuidance = ThaiLetteringInstruction,
                 owner = compact ? null : SerializeOwner(reference),
+                storyBible = SerializeStoryBible(reference.Owner.Bible),
                 automatic = new
                 {
                     summary = boundedSummary.Summary,
                     summaryMeta = SerializeSummaryMeta(boundedSummary),
                     terms = mergedTerms.Values.Take(32).Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
-                    neighboringDialogue = compact ? null : reference.NeighboringDialogue
+                    neighboringDialogue = reference.NeighboringDialogue
                 },
                 pages = pagePayloads
             };
@@ -712,10 +763,18 @@ public sealed partial class McpWorkspaceBridge
             !obj.TryGetProperty("pages", out var pagesEl) ||
             pagesEl.ValueKind != JsonValueKind.Array ||
             pagesEl.GetArrayLength() == 0)
-            return McpWireResponse.Failure("กรุณาระบุ pages เป็นรายการที่ไม่ว่าง (1 ถึง 5 หน้า)");
+            return McpWireResponse.Failure($"กรุณาระบุ pages เป็นรายการที่ไม่ว่าง (1 ถึง {MaxBatchPages} หน้า)");
 
         if (pagesEl.GetArrayLength() > MaxBatchPages)
             return McpWireResponse.Failure($"สามารถส่งคำแปลได้สูงสุด {MaxBatchPages} หน้าต่อชุด");
+
+        if (!TryParseStoryBible(args, out var batchStoryBible, out var bibleParseError))
+            return McpWireResponse.Failure(bibleParseError);
+        var hasExplicitPipeline = TryGetBool(args, "backgroundCleanFit", out var explicitPipelineFlag);
+        var enqueuePipeline = hasExplicitPipeline
+            ? explicitPipelineFlag
+            : _plan is { Mode: AssistantRunMode.Translate, Recipe.Translate: StepPolicy.Automatic } &&
+              (_plan.Recipe.Clean == StepPolicy.Automatic || _plan.Recipe.Fit == StepPolicy.Automatic);
 
         var pageOrder = await Dispatcher.UIThread.InvokeAsync(() =>
         {
@@ -764,7 +823,8 @@ public sealed partial class McpWorkspaceBridge
                 entry.SourceStamp,
                 entry.Item,
                 entry.ReplaceExisting,
-                token).ConfigureAwait(false);
+                token,
+                enqueuePipeline).ConfigureAwait(false);
 
             if (outcome.Applied && outcome.Payload is not null)
             {
@@ -784,6 +844,27 @@ public sealed partial class McpWorkspaceBridge
             }
         }
 
+        bool storyBibleUpdated = false;
+        int storyBibleChars = 0;
+        if (batchStoryBible is { IsEmpty: false } && appliedCount > 0 && _plan?.Recipe.Translate != StepPolicy.Review)
+        {
+            var bibleResult = await Dispatcher.UIThread.InvokeAsync<(bool Updated, int Chars)>(() =>
+            {
+                if (_window.Document.DocumentId != documentId || _window.McpIsBusyOrProcessing)
+                    return (false, _window.Document.Story.Bible?.TotalLength ?? 0);
+                var current = _window.Document.Story;
+                var merged = StoryBible.Normalize((current.Bible ?? StoryBible.Empty).Merge(batchStoryBible));
+                if (merged == current.Bible)
+                    return (false, merged?.TotalLength ?? 0);
+                var nextStory = current with { Bible = merged };
+                nextStory.Validate();
+                _window.Document.UpdateStory(nextStory);
+                return (true, merged?.TotalLength ?? 0);
+            });
+            storyBibleUpdated = bibleResult.Updated;
+            storyBibleChars = bibleResult.Chars;
+        }
+
         return McpWireResponse.SuccessJson(new
         {
             documentId,
@@ -791,6 +872,9 @@ public sealed partial class McpWorkspaceBridge
             failedCount,
             pendingReviewCount,
             totalRequested = parsedItems.Count,
+            storyBibleUpdated,
+            storyBibleChars,
+            pipelineQueued = enqueuePipeline && appliedCount > 0 && _plan?.Recipe.Translate != StepPolicy.Review,
             results
         });
     }
@@ -801,13 +885,23 @@ public sealed partial class McpWorkspaceBridge
         string sourceStamp,
         JsonElement? args,
         bool replaceExisting,
-        CancellationToken token)
+        CancellationToken token,
+        bool? enqueuePipelineOverride = null)
     {
         if (!TryParseRawTranslations(args, out var rawTranslations, out var parseError))
             return new(false, pageId, parseError, null);
 
         if (!TryParseMemory(args, out var memoryUpdate, out var memoryError))
             return new(false, pageId, memoryError, null);
+
+        if (!TryParseStoryBible(args, out var pageStoryBible, out var bibleError))
+            return new(false, pageId, bibleError, null);
+
+        var enqueuePipeline = enqueuePipelineOverride ??
+            (TryGetBool(args, "backgroundCleanFit", out var bgFlag)
+                ? bgFlag
+                : _plan is { Mode: AssistantRunMode.Translate, Recipe.Translate: StepPolicy.Automatic } &&
+                  (_plan.Recipe.Clean == StepPolicy.Automatic || _plan.Recipe.Fit == StepPolicy.Automatic));
 
         // Step 1: Capture immutable snapshot, resolve short frame IDs against verified sourceStamp, and validate on UI thread.
         DialogueContext dialogue = default;
@@ -1011,7 +1105,8 @@ public sealed partial class McpWorkspaceBridge
                 capture.Language,
                 memoryUpdate,
                 capture.CollectMemory,
-                capture.FontFamily);
+                capture.FontFamily,
+                pageStoryBible);
 
             if (!ok)
                 return ("ไม่สามารถใช้ผลแปลได้เนื่องจากข้อมูลหรือบริบทเปลี่ยนระหว่างทำงาน", null);
@@ -1025,6 +1120,13 @@ public sealed partial class McpWorkspaceBridge
                 createdIds.Add(created.Id);
             }
             if (createdIds.Count > 0) _plan?.TrackCreatedTexts(createdIds);
+            if (enqueuePipeline)
+            {
+                var runClean = _plan is null || _plan.Recipe.Clean == StepPolicy.Automatic;
+                var runFit = _plan is null || (_plan.Recipe.Fit == StepPolicy.Automatic && _plan.Recipe.Clean != StepPolicy.Review);
+                if (runClean || runFit)
+                    _window.EnqueueMcpPipelinePage(documentId, afterPage, createdIds, runClean, runFit, _plan);
+            }
             return (null, afterPage);
         });
 
@@ -1614,6 +1716,139 @@ public sealed partial class McpWorkspaceBridge
                 if (terms.Count >= 32) break;
             }
         memory = new MemoryUpdate(summary, terms.ToImmutable());
+        return true;
+    }
+
+    internal static object? SerializeStoryBible(StoryBible? bible)
+    {
+        if (bible is null || bible.IsEmpty) return null;
+        return new
+        {
+            characters = bible.Characters.Select(c => new
+            {
+                name = c.Name,
+                aliases = c.Aliases.IsEmpty ? null : c.Aliases.ToArray(),
+                gender = string.IsNullOrWhiteSpace(c.Gender) ? null : c.Gender,
+                personality = string.IsNullOrWhiteSpace(c.Personality) ? null : c.Personality,
+                speechStyle = string.IsNullOrWhiteSpace(c.SpeechStyle) ? null : c.SpeechStyle,
+                selfPronoun = string.IsNullOrWhiteSpace(c.SelfPronoun) ? null : c.SelfPronoun,
+                addressRules = string.IsNullOrWhiteSpace(c.AddressRules) ? null : c.AddressRules
+            }).ToArray(),
+            settingAndArcs = string.IsNullOrWhiteSpace(bible.SettingAndArcs) ? null : bible.SettingAndArcs,
+            glossary = bible.Glossary.IsEmpty ? null : bible.Glossary.Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
+            totalChars = bible.TotalLength,
+            maxChars = StoryBible.MaxTotalCharacters
+        };
+    }
+
+    internal static bool TryParseStoryBible(JsonElement? args, out StoryBible? bible, out string error)
+    {
+        bible = null;
+        error = "";
+        if (args is not { ValueKind: JsonValueKind.Object } obj ||
+            !obj.TryGetProperty("storyBible", out var el) ||
+            el.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return true;
+        if (el.ValueKind != JsonValueKind.Object)
+        {
+            error = "storyBible ต้องเป็น JSON Object";
+            return false;
+        }
+        return TryParseStoryBibleObject(el, out bible, out error);
+    }
+
+    internal static bool TryParseStoryBibleObject(JsonElement el, out StoryBible? bible, out string error)
+    {
+        bible = null;
+        error = "";
+        if (el.ValueKind != JsonValueKind.Object)
+        {
+            error = "storyBible ต้องเป็น JSON Object";
+            return false;
+        }
+
+        var characters = ImmutableArray.CreateBuilder<CharacterProfile>();
+        var charNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (el.TryGetProperty("characters", out var charsEl) && charsEl.ValueKind != JsonValueKind.Null)
+        {
+            if (charsEl.ValueKind != JsonValueKind.Array)
+            {
+                error = "storyBible.characters ต้องเป็นรายการ (Array)";
+                return false;
+            }
+            foreach (var c in charsEl.EnumerateArray())
+            {
+                if (c.ValueKind != JsonValueKind.Object || !TryGetString(c, "name", out var rawName) || string.IsNullOrWhiteSpace(rawName))
+                    continue;
+                var name = rawName.Trim();
+                if (!charNames.Add(name) || characters.Count >= StoryBible.MaxCharacters) continue;
+                var aliases = ImmutableArray.CreateBuilder<string>();
+                var aliasSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (c.TryGetProperty("aliases", out var aliasesEl) && aliasesEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var a in aliasesEl.EnumerateArray())
+                    {
+                        if (a.ValueKind != JsonValueKind.String) continue;
+                        var alias = a.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(alias) && alias.Length <= CharacterProfile.AliasLimit && aliasSeen.Add(alias))
+                        {
+                            aliases.Add(alias);
+                            if (aliases.Count >= CharacterProfile.MaxAliases) break;
+                        }
+                    }
+                }
+                static string OptField(JsonElement obj, string key) =>
+                    TryGetString(obj, key, out var v) && !string.IsNullOrWhiteSpace(v)
+                        ? (v.Trim().Length <= CharacterProfile.FieldLimit ? v.Trim() : v.Trim()[..CharacterProfile.FieldLimit])
+                        : "";
+                var profile = new CharacterProfile(
+                    name.Length <= CharacterProfile.NameLimit ? name : name[..CharacterProfile.NameLimit],
+                    aliases.ToImmutable(),
+                    OptField(c, "gender"),
+                    OptField(c, "personality"),
+                    OptField(c, "speechStyle"),
+                    OptField(c, "selfPronoun"),
+                    OptField(c, "addressRules"));
+                if (profile.IsValid()) characters.Add(profile);
+            }
+        }
+
+        var settingAndArcs = "";
+        if (TryGetString(el, "settingAndArcs", out var rawArcs) && rawArcs is not null)
+        {
+            settingAndArcs = rawArcs.Trim();
+            if (settingAndArcs.Length > StoryBible.MaxSettingAndArcsLength)
+            {
+                error = $"storyBible.settingAndArcs ยาวเกิน {StoryBible.MaxSettingAndArcsLength} ตัวอักษร";
+                return false;
+            }
+        }
+
+        var glossary = ImmutableArray.CreateBuilder<MemoryTerm>();
+        var seenTerms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (el.TryGetProperty("glossary", out var glossaryEl) && glossaryEl.ValueKind != JsonValueKind.Null)
+        {
+            if (glossaryEl.ValueKind != JsonValueKind.Array)
+            {
+                error = "storyBible.glossary ต้องเป็นรายการ (Array)";
+                return false;
+            }
+            foreach (var t in glossaryEl.EnumerateArray())
+            {
+                if (t.ValueKind != JsonValueKind.Object || !TryGetString(t, "source", out var src) || !TryGetString(t, "translation", out var dst))
+                    continue;
+                var term = new MemoryTerm((src ?? "").Trim(), (dst ?? "").Trim());
+                if (!StoryContext.ValidTerm(term) || !seenTerms.Add(term.Source)) continue;
+                glossary.Add(term);
+                if (glossary.Count >= StoryBible.MaxGlossaryTerms) break;
+            }
+        }
+
+        var candidate = new StoryBible(characters.ToImmutable(), settingAndArcs, glossary.ToImmutable());
+        if (candidate.IsEmpty) return true;
+        bible = candidate.TotalLength > StoryBible.MaxTotalCharacters
+            ? StoryBible.Empty.Merge(candidate)
+            : candidate;
         return true;
     }
 

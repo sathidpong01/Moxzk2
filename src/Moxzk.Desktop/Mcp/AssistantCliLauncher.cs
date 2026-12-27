@@ -5,7 +5,8 @@ namespace Moxzk.Desktop.Mcp;
 
 internal sealed record AssistantLaunchOptions(
     string PromptText, string? CliExecutablePath, string WorkingDirectory,
-    string? ModelId, string Effort, bool InstallFirst, string ProjectTitle, Guid? RunId = null);
+    string? ModelId, string Effort, bool InstallFirst, string ProjectTitle, Guid? RunId = null,
+    IReadOnlyList<string>? WindowPrompts = null);
 
 internal static class AssistantCliLauncher
 {
@@ -19,8 +20,20 @@ internal static class AssistantCliLauncher
         var tempDir = string.IsNullOrWhiteSpace(tempDirOverride) ? TempDirectory : tempDirOverride;
         Directory.CreateDirectory(tempDir);
         var runId = $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"[..24];
-        var promptPath = Path.Combine(tempDir, $"prompt-{runId}.txt");
         var scriptPath = Path.Combine(tempDir, $"launch-{runId}.ps1");
+        if (options.WindowPrompts is { Count: > 1 } windows)
+        {
+            var windowPaths = new List<string>(windows.Count);
+            for (var i = 0; i < windows.Count; i++)
+            {
+                var wp = Path.Combine(tempDir, $"prompt-{runId}-w{i + 1:00}.txt");
+                File.WriteAllText(wp, windows[i] ?? "", Utf8NoBom);
+                windowPaths.Add(wp);
+            }
+            File.WriteAllText(scriptPath, BuildWindowedLaunchScript(options, windowPaths), Utf8WithBom);
+            return (windowPaths[0], scriptPath);
+        }
+        var promptPath = Path.Combine(tempDir, $"prompt-{runId}.txt");
         File.WriteAllText(promptPath, options.PromptText ?? "", Utf8NoBom);
         File.WriteAllText(scriptPath, BuildLaunchScript(options, promptPath), Utf8WithBom);
         return (promptPath, scriptPath);
@@ -166,6 +179,72 @@ internal static class AssistantCliLauncher
             {{runEnd}}
                 if ($promptPath -and (Test-Path -LiteralPath $promptPath)) {
                     Remove-Item -LiteralPath $promptPath -Force -ErrorAction SilentlyContinue
+                }
+            }
+            """;
+    }
+
+    private static string BuildWindowedLaunchScript(AssistantLaunchOptions options, IReadOnlyList<string> promptPaths)
+    {
+        var workDir = Escape(options.WorkingDirectory);
+        var cli = Escape(options.CliExecutablePath ?? "");
+        var modelId = string.IsNullOrWhiteSpace(options.ModelId) ? null : Escape(options.ModelId.Trim());
+        var effort = Escape(string.IsNullOrWhiteSpace(options.Effort) ? "medium" : options.Effort.Trim());
+        var title = Escape(string.IsNullOrWhiteSpace(options.ProjectTitle) ? "Moxzk" : options.ProjectTitle.Trim());
+        var runStart = options.RunId is { } runId
+            ? $"$env:MOXZK_ASSISTANT_RUN = '{runId}'\r\n$statePath = '{Escape(AssistantSession.StatePath(runId))}'\r\n[IO.File]::WriteAllText($statePath, [string]$PID)"
+            : "";
+        var runEnd = options.RunId.HasValue
+            ? "    $result = if ($completed) { 'done' } else { 'failed' }\r\n    [IO.File]::WriteAllText($statePath, $result)\r\n    Remove-Item Env:MOXZK_ASSISTANT_RUN -ErrorAction SilentlyContinue"
+            : "";
+        var pathArray = string.Join(", ", promptPaths.Select(p => $"'{Escape(p)}'"));
+        var invoke = modelId is not null
+            ? $"        $modelArgs = @('--model', '{modelId}') + $baseArgs\r\n        & $agy @modelArgs"
+            : "        & $agy @baseArgs";
+
+        return $$"""
+            [Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            try { & chcp.com 65001 | Out-Null } catch {}
+            $workDir = '{{workDir}}'
+            $promptPaths = @({{pathArray}})
+            $agy = '{{cli}}'
+
+            {{runStart}}
+            $completed = $false
+            try {
+                if ($workDir -and (Test-Path -LiteralPath $workDir)) { Set-Location -LiteralPath $workDir }
+                if (-not $agy -or -not (Test-Path -LiteralPath $agy)) {
+                    $cmd = Get-Command agy.exe, agy.cmd, agy -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($cmd) { $agy = $cmd.Source }
+                }
+                if (-not $agy) {
+                    Write-Host 'ไม่พบโปรแกรมผู้ช่วย (agy.exe) ในเครื่องนี้' -ForegroundColor Red
+                    Write-Host 'ติดตั้งได้ด้วยคำสั่ง: {{AssistantCliSetup.InstallCommand}}' -ForegroundColor Yellow
+                    exit 1
+                }
+                $ErrorActionPreference = 'Continue'
+                $allOk = $true
+                for ($i = 0; $i -lt $promptPaths.Count; $i++) {
+                    $wp = $promptPaths[$i]
+                    $winNum = $i + 1
+                    $total = $promptPaths.Count
+                    $prompt = [System.IO.File]::ReadAllText($wp, [System.Text.UTF8Encoding]::new($false))
+                    Write-Host "กำลังเปิดหน้าต่างผู้ช่วยแปล (ชุดที่ $winNum/$total): {{title}}" -ForegroundColor Cyan
+                    $baseArgs = @('--effort', '{{effort}}', '-i', $prompt)
+            {{invoke}}
+                    if (-not ($? -and ($LASTEXITCODE -eq 0))) {
+                        Write-Host "ชุดที่ $winNum/$total หยุดทำงาน (exit=$LASTEXITCODE)" -ForegroundColor Yellow
+                        $allOk = $false
+                        break
+                    }
+                }
+                $completed = $allOk
+            } finally {
+            {{runEnd}}
+                foreach ($wp in $promptPaths) {
+                    if ($wp -and (Test-Path -LiteralPath $wp)) {
+                        Remove-Item -LiteralPath $wp -Force -ErrorAction SilentlyContinue
+                    }
                 }
             }
             """;

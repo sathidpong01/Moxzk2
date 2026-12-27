@@ -67,13 +67,18 @@ public static class ProjectFile
             await ValidateAsync(pages, cancellationToken, decodePixels: false).ConfigureAwait(false);
             pages = [.. pages.Select(WithoutStaleSpeech)];
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
+            var hasBible = snapshot.Story.Bible is { IsEmpty: false };
             var hasWrap = pages.Any(p => p.Texts.Any(t => t.Wrap is not null));
             if (snapshot.Dialogue is { Valid: false }) throw new InvalidDataException("ขนาดบทพูดของโปรเจกต์ไม่ถูกต้อง");
-            var version = pages.Any(p => p.Regions.Any(r => r.Speech != null)) ? 13 :
+            var version = hasBible ? 14 :
+                pages.Any(p => p.Regions.Any(r => r.Speech != null)) ? 13 :
                 snapshot.Dialogue != null ? 12 : hasWrap ? 11 : pages.Any(p => !p.Paint.IsEmpty) ? 10 : 9;
+            var manifestStory = hasBible
+                ? snapshot.Story
+                : (snapshot.Story.Bible is null ? snapshot.Story : snapshot.Story with { Bible = null });
             var manifest = new Manifest("moxzk", version, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
                 p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray(),
-                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), snapshot.Story, snapshot.Workflow, snapshot.Dialogue);
+                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), manifestStory, snapshot.Workflow, snapshot.Dialogue);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -112,16 +117,32 @@ public static class ProjectFile
         var manifestEntry = archive.GetEntry("project.json") ?? throw new InvalidDataException("ไม่พบ project.json");
         var json = await ReadEntryAsync(manifestEntry, MaxManifestBytes, cancellationToken).ConfigureAwait(false);
         Manifest manifest;
-        try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
+        bool jsonHasBible = false;
+        try
+        {
+            using (var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 }))
+            {
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("story", out var storyEl) &&
+                    storyEl.ValueKind == JsonValueKind.Object &&
+                    storyEl.TryGetProperty("bible", out _))
+                    jsonHasBible = true;
+            }
+            manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest");
+        }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 13 ||
+        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 14 ||
             manifest.Version == 12 && manifest.Dialogue == null || manifest.Version < 12 && manifest.Dialogue != null ||
             manifest.Dialogue is { Valid: false })
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
+        if (manifest.Version < 14 && jsonHasBible)
+            throw new InvalidDataException("ข้อมูล StoryBible ไม่ตรงกับเวอร์ชันโปรเจกต์");
         var story = manifest.Story ?? new();
         story.Validate();
+        if (manifest.Version == 14 && (story.Bible is null || story.Bible.IsEmpty))
+            throw new InvalidDataException("โปรเจกต์เวอร์ชัน 14 ต้องมีข้อมูล StoryBible ที่ไม่ว่าง");
         if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || manifest.Pages.Any(p =>
                 p is null || p.Patches is { } patches && (patches.IsDefault || patches.Length > 128) ||
                 p.Paint is { IsDefault: true } || (manifest.Version >= 10) != (p.Paint is not null)) ||
