@@ -50,13 +50,63 @@ public static class LocalClean
             msg => new CleanException(msg),
             token);
 
+    internal const int MaxTileSize = 1024;
+    internal const int TileOverlap = 96;
+    internal readonly record struct CleanTileBounds(int X, int Y, int Width, int Height, int InferX, int InferY, int InferWidth, int InferHeight);
+
     private static (int X, int Y, int Right, int Bottom) CropBounds(PageDocument page, SourceRegion region)
     {
-        var x = Math.Max(0, (int)Math.Floor(region.X) - 96);
-        var y = Math.Max(0, (int)Math.Floor(region.Y) - 96);
-        var right = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width) + 96);
-        var bottom = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height) + 96);
+        var x = Math.Max(0, (int)Math.Floor(region.X) - TileOverlap);
+        var y = Math.Max(0, (int)Math.Floor(region.Y) - TileOverlap);
+        var right = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width) + TileOverlap);
+        var bottom = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height) + TileOverlap);
         return (x, y, right, bottom);
+    }
+
+    internal static CleanTileBounds[] GetTileBounds(PageDocument page, SourceRegion region)
+    {
+        var (x, y, right, bottom) = CropBounds(page, region);
+        return ComputeTileBounds(x, y, right, bottom, page.PixelWidth, page.PixelHeight);
+    }
+
+    internal static CleanTileBounds[] ComputeTileBounds(int cropX, int cropY, int cropRight, int cropBottom, int pageWidth, int pageHeight)
+    {
+        var width = cropRight - cropX;
+        var height = cropBottom - cropY;
+        if (width <= 0 || height <= 0) return [];
+        if (width <= MaxTileSize && height <= MaxTileSize)
+            return [new(cropX, cropY, width, height, cropX, cropY, width, height)];
+
+        var xRanges = SplitAxis(cropX, cropRight, pageWidth);
+        var yRanges = SplitAxis(cropY, cropBottom, pageHeight);
+        var tiles = new CleanTileBounds[xRanges.Length * yRanges.Length];
+        var index = 0;
+        foreach (var yr in yRanges)
+        foreach (var xr in xRanges)
+            tiles[index++] = new(xr.OutStart, yr.OutStart, xr.OutEnd - xr.OutStart, yr.OutEnd - yr.OutStart,
+                xr.InfStart, yr.InfStart, xr.InfEnd - xr.InfStart, yr.InfEnd - yr.InfStart);
+        return tiles;
+    }
+
+    private static (int OutStart, int OutEnd, int InfStart, int InfEnd)[] SplitAxis(int start, int end, int limit)
+    {
+        var length = end - start;
+        if (length <= MaxTileSize) return [(start, end, start, end)];
+        const int maxStep = MaxTileSize - 2 * TileOverlap; // 832px => infer span <= 1024px with 96px overlap each side.
+        var count = (length + maxStep - 1) / maxStep;
+        var ranges = new (int, int, int, int)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var o0 = start + (int)((long)length * i / count);
+            var o1 = i == count - 1 ? end : start + (int)((long)length * (i + 1) / count);
+            var i0 = Math.Max(0, o0 - TileOverlap);
+            var i1 = Math.Min(limit, o1 + TileOverlap);
+            // If touching one page edge leaves room on the other side, still never exceed MaxTileSize.
+            if (i1 - i0 > MaxTileSize)
+                i1 = i0 + MaxTileSize;
+            ranges[i] = (o0, o1, i0, i1);
+        }
+        return ranges;
     }
 
     internal static bool HasReplacement(PageDocument page, SourceRegion region) =>
@@ -67,21 +117,35 @@ public static class LocalClean
         region.Kind != TextRegionKind.BackgroundText && HasReplacement(page, region) && !HasMatchingPatch(page, region);
 
     // Existing projects store patch bounds, not the source ID. Prefer keeping a possible manual repair.
+    // Supports either a single exact CropBounds patch OR a complete disjoint tile set for >1024px regions.
     internal static bool HasMatchingPatch(PageDocument page, SourceRegion region)
     {
         var (x, y, right, bottom) = CropBounds(page, region);
-        return page.Patches.Any(p => p.X == x && p.Y == y && p.Width == right - x && p.Height == bottom - y);
+        var width = right - x;
+        var height = bottom - y;
+        if (page.Patches.Any(p => p.X == x && p.Y == y && p.Width == width && p.Height == height))
+            return true;
+        if (width <= MaxTileSize && height <= MaxTileSize)
+            return false;
+        var tiles = ComputeTileBounds(x, y, right, bottom, page.PixelWidth, page.PixelHeight);
+        return tiles.Length > 0 && tiles.All(t =>
+            page.Patches.Any(p => p.X == t.X && p.Y == t.Y && p.Width == t.Width && p.Height == t.Height));
+    }
+
+    private static void ValidatePageAndRegion(PageDocument page, SourceRegion region)
+    {
+        if (page.Artwork.Length is < 1 or > 64 * 1024 * 1024 || page.PixelWidth < 1 || page.PixelHeight < 1 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
+            !double.IsFinite(region.X) || !double.IsFinite(region.Y) || !double.IsFinite(region.Width) || !double.IsFinite(region.Height) ||
+            region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 || region.X + region.Width > page.PixelWidth || region.Y + region.Height > page.PixelHeight)
+            throw new CleanException("ภาพหรือกรอบต้นฉบับไม่ถูกต้อง");
     }
 
     public static Task<CleanArea> PrepareAsync(PageDocument page, SourceRegion region, CancellationToken token = default) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
-        if (page.Artwork.Length is < 1 or > 64 * 1024 * 1024 || page.PixelWidth < 1 || page.PixelHeight < 1 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
-            !double.IsFinite(region.X) || !double.IsFinite(region.Y) || !double.IsFinite(region.Width) || !double.IsFinite(region.Height) ||
-            region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 || region.X + region.Width > page.PixelWidth || region.Y + region.Height > page.PixelHeight)
-            throw new CleanException("ภาพหรือกรอบต้นฉบับไม่ถูกต้อง");
+        ValidatePageAndRegion(page, region);
         var (x, y, right, bottom) = CropBounds(page, region);
-        if (right <= x || bottom <= y || right - x > 1024 || bottom - y > 1024)
+        if (right <= x || bottom <= y || right - x > MaxTileSize || bottom - y > MaxTileSize)
             throw new CleanException("พื้นที่ใหญ่เกินไป · แบ่งกรอบต้นฉบับให้เล็กลงก่อนลบข้อความ (รวมบริบทรอบกรอบไม่เกิน 1024 px)");
         using var crop = SkiaBuffers.CropPageWithPatches(page, x, y, right, bottom, token);
         using var png = crop.Encode(SKEncodedImageFormat.Png, 100);
@@ -104,12 +168,267 @@ public static class LocalClean
         return local with { Backend = CleanBackend.Cpu, FellBackToCpu = attemptGpu };
     }
 
+    /// <summary>
+    /// Cleans a region of any size. Regions whose padded CropBounds fit within 1024x1024 emit one CleanResult;
+    /// larger regions are processed in overlapping &lt;=1024x1024 tiles (96px overlap) and return strictly disjoint
+    /// CleanPatch results each &lt;=1024x1024. Pass <paramref name="mask"/> sized to CropBounds (or empty to compute masks per tile).
+    /// </summary>
+    public static async Task<CleanResult[]> CleanRegionAutoAsync(PageDocument page, SourceRegion region, byte[] mask,
+        CancellationToken token, bool adaptContext = true, bool includePreview = true, SKBitmap? predecodedSource = null)
+    {
+        token.ThrowIfCancellationRequested();
+        if (mask.Length == 0)
+            return await CleanRegionAutoAsync(page, region, token, adaptContext, includePreview, refineMask: true, predecodedSource).ConfigureAwait(false);
+
+        ValidatePageAndRegion(page, region);
+        var (cx, cy, cRight, cBottom) = CropBounds(page, region);
+        var cw = cRight - cx;
+        var ch = cBottom - cy;
+        if (cw <= 0 || ch <= 0) throw new CleanException("ภาพหรือกรอบต้นฉบับไม่ถูกต้อง");
+        if (mask.Length != cw * ch)
+            throw new CleanException("ขนาดมาสก์ไม่ตรงกับพื้นที่ลบข้อความ");
+
+        if (cw <= MaxTileSize && ch <= MaxTileSize)
+        {
+            if (!mask.Any(v => v != 0)) return [];
+            var (area, ownedCrop) = await PrepareAreaFromSourceAsync(page, cx, cy, cRight, cBottom, predecodedSource, token).ConfigureAwait(false);
+            using (ownedCrop)
+            {
+                var cropBmp = ownedCrop ?? (predecodedSource is { } ps && ps.Width == cw && ps.Height == ch ? ps : null);
+                var single = await GenerateForDetectedTextAsync(area, region, mask, token, adaptContext, includePreview, cropBmp).ConfigureAwait(false);
+                return [single];
+            }
+        }
+
+        if (!mask.Any(v => v != 0)) return [];
+        var tiles = ComputeTileBounds(cx, cy, cRight, cBottom, page.PixelWidth, page.PixelHeight);
+        var results = new CleanResult[tiles.Length];
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var t = tiles[i];
+            var tileMask = new byte[t.InferWidth * t.InferHeight];
+            var copyLeft = Math.Max(cx, t.InferX);
+            var copyTop = Math.Max(cy, t.InferY);
+            var copyRight = Math.Min(cRight, t.InferX + t.InferWidth);
+            var copyBottom = Math.Min(cBottom, t.InferY + t.InferHeight);
+            for (var y = copyTop; y < copyBottom; y++)
+            {
+                var srcOff = (y - cy) * cw + (copyLeft - cx);
+                var dstOff = (y - t.InferY) * t.InferWidth + (copyLeft - t.InferX);
+                mask.AsSpan(srcOff, copyRight - copyLeft).CopyTo(tileMask.AsSpan(dstOff, copyRight - copyLeft));
+            }
+            results[i] = await CleanTileAsync(page, region, t, tileMask, token, adaptContext, includePreview, predecodedSource).ConfigureAwait(false);
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// Cleans a region of any size by preparing masks per &lt;=1024x1024 tile (avoiding allocating masks larger than 1024x1024).
+    /// Returns a single result when CropBounds fits in 1024x1024, or strictly disjoint &lt;=1024x1024 tile patches otherwise.
+    /// </summary>
+    public static async Task<CleanResult[]> CleanRegionAutoAsync(PageDocument page, SourceRegion region,
+        CancellationToken token = default, bool adaptContext = true, bool includePreview = true,
+        bool refineMask = true, SKBitmap? predecodedSource = null)
+    {
+        token.ThrowIfCancellationRequested();
+        ValidatePageAndRegion(page, region);
+        var tiles = GetTileBounds(page, region);
+        if (tiles.Length == 0) throw new CleanException("ภาพหรือกรอบต้นฉบับไม่ถูกต้อง");
+
+        if (tiles.Length == 1)
+        {
+            var t = tiles[0];
+            var (area, ownedCrop) = await PrepareAreaFromSourceAsync(page, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight, predecodedSource, token).ConfigureAwait(false);
+            using (ownedCrop)
+            {
+                var cropBmp = ownedCrop ?? (predecodedSource is { } ps && ps.Width == t.InferWidth && ps.Height == t.InferHeight ? ps : null);
+                var mask = await CleanMaskSuggestion.CreateLocalAsync(area, region, token, cropBmp).ConfigureAwait(false);
+                if (refineMask && cropBmp is not null)
+                    await Task.Run(() => ResidualInk.Refine(cropBmp, area, region, page, mask, token), token).ConfigureAwait(false);
+                if (!mask.Any(v => v != 0)) return [];
+                var single = await GenerateForDetectedTextAsync(area, region, mask, token, adaptContext, includePreview, cropBmp).ConfigureAwait(false);
+                return [single];
+            }
+        }
+
+        var prepared = new (CleanTileBounds Tile, CleanArea Area, byte[] Mask, bool HasMask)[tiles.Length];
+        var anyMask = false;
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var t = tiles[i];
+            var (area, ownedCrop) = await PrepareAreaFromSourceAsync(page, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight, predecodedSource, token).ConfigureAwait(false);
+            using (ownedCrop)
+            {
+                var tileRegion = ClampRegionToBounds(region, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight);
+                byte[] tileMask;
+                bool hasMask;
+                if (tileRegion is null)
+                {
+                    tileMask = new byte[t.InferWidth * t.InferHeight];
+                    hasMask = false;
+                }
+                else
+                {
+                    tileMask = await CleanMaskSuggestion.CreateLocalAsync(area, tileRegion, token, ownedCrop).ConfigureAwait(false);
+                    if (refineMask && ownedCrop is not null)
+                        await Task.Run(() => ResidualInk.Refine(ownedCrop, area, tileRegion, page, tileMask, token), token).ConfigureAwait(false);
+                    hasMask = tileMask.Any(v => v != 0);
+                }
+                anyMask |= hasMask;
+                prepared[i] = (t, area, tileMask, hasMask);
+            }
+        }
+        if (!anyMask) return [];
+
+        var results = new CleanResult[prepared.Length];
+        for (var i = 0; i < prepared.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var (t, area, tileMask, hasMask) = prepared[i];
+            if (!hasMask)
+            {
+                results[i] = await Task.Run(() => CreateEmptyTileResult(page, area, t, includePreview, predecodedSource), token).ConfigureAwait(false);
+                continue;
+            }
+            var tileRegion = ClampRegionToBounds(region, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight) ?? region;
+            using var tileBmp = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token).ConfigureAwait(false);
+            var inferred = await GenerateForDetectedTextAsync(area, tileRegion, tileMask, token, adaptContext, includePreview: false, tileBmp).ConfigureAwait(false);
+            results[i] = await Task.Run(() => CropResultToTile(inferred, area, t, includePreview, tileBmp), token).ConfigureAwait(false);
+        }
+        return results;
+    }
+
+    private static async Task<CleanResult> CleanTileAsync(PageDocument page, SourceRegion region, CleanTileBounds t,
+        byte[] tileMask, CancellationToken token, bool adaptContext, bool includePreview, SKBitmap? predecodedSource)
+    {
+        var (area, ownedCrop) = await PrepareAreaFromSourceAsync(page, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight, predecodedSource, token).ConfigureAwait(false);
+        using (ownedCrop)
+        {
+            var cropBmp = ownedCrop ?? (predecodedSource is { } ps && ps.Width == t.InferWidth && ps.Height == t.InferHeight ? ps : null);
+            if (!tileMask.Any(v => v != 0))
+                return await Task.Run(() => CreateEmptyTileResult(page, area, t, includePreview, predecodedSource), token).ConfigureAwait(false);
+            var tileRegion = ClampRegionToBounds(region, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight) ?? region;
+            var inferred = await GenerateForDetectedTextAsync(area, tileRegion, tileMask, token, adaptContext, includePreview: false, cropBmp).ConfigureAwait(false);
+            return await Task.Run(() => CropResultToTile(inferred, area, t, includePreview, cropBmp), token).ConfigureAwait(false);
+        }
+    }
+
+    private static SourceRegion? ClampRegionToBounds(SourceRegion region, int left, int top, int right, int bottom)
+    {
+        var x0 = Math.Max(region.X, left);
+        var y0 = Math.Max(region.Y, top);
+        var x1 = Math.Min(region.X + region.Width, right);
+        var y1 = Math.Min(region.Y + region.Height, bottom);
+        if (x1 - x0 < 1 || y1 - y0 < 1) return null;
+        return region with
+        {
+            X = x0,
+            Y = y0,
+            Width = x1 - x0,
+            Height = y1 - y0,
+            TextShape = region.TextShape is { } shape && shape.Points().All(p => p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1) ? shape : null
+        };
+    }
+
+    private static Task<(CleanArea Area, SKBitmap? OwnedCrop)> PrepareAreaFromSourceAsync(
+        PageDocument page, int left, int top, int right, int bottom, SKBitmap? predecodedSource, CancellationToken token) =>
+        Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            var width = right - left;
+            var height = bottom - top;
+            SKBitmap? owned = null;
+            SKBitmap target;
+            if (predecodedSource is not null && predecodedSource.Width == page.PixelWidth && predecodedSource.Height == page.PixelHeight)
+            {
+                owned = new SKBitmap(width, height);
+                using var canvas = new SKCanvas(owned);
+                canvas.Clear(SKColors.White);
+                canvas.DrawBitmap(predecodedSource, new SKRect(left, top, right, bottom), new SKRect(0, 0, width, height));
+                if (!page.Patches.IsEmpty)
+                {
+                    var targetRect = new SKRect(left, top, right, bottom);
+                    foreach (var patch in page.Patches)
+                    {
+                        var pr = new SKRect(patch.X, patch.Y, patch.X + patch.Width, patch.Y + patch.Height);
+                        if (!targetRect.IntersectsWith(pr)) continue;
+                        using var pb = SkiaBuffers.DecodeBitmap(patch.Image) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
+                        canvas.DrawBitmap(pb, patch.X - left, patch.Y - top);
+                    }
+                }
+                target = owned;
+            }
+            else if (predecodedSource is not null && predecodedSource.Width == width && predecodedSource.Height == height)
+            {
+                target = predecodedSource;
+            }
+            else
+            {
+                owned = SkiaBuffers.CropPageWithPatches(page, left, top, right, bottom, token);
+                target = owned;
+            }
+            using var png = target.Encode(SKEncodedImageFormat.Png, 100);
+            return (new CleanArea(left, top, target.Width, target.Height, png.ToArray()), owned);
+        }, token);
+
+    private static CleanResult CreateEmptyTileResult(PageDocument page, CleanArea inferArea, CleanTileBounds t, bool includePreview, SKBitmap? predecodedSource)
+    {
+        using var patch = new SKBitmap(t.Width, t.Height);
+        patch.Erase(SKColors.Transparent);
+        var tileArea = new CleanArea(t.X, t.Y, t.Width, t.Height, []);
+        if (!includePreview)
+            return EncodeResult(tileArea, patch, null) with { Backend = CleanBackend.FlatFill };
+        using var decoded = predecodedSource is { } ps && ps.Width == inferArea.Width && ps.Height == inferArea.Height ? null : SkiaBuffers.DecodeBitmap(inferArea.Image);
+        var src = predecodedSource is { } p && p.Width == inferArea.Width && p.Height == inferArea.Height ? p : decoded!;
+        using var preview = new SKBitmap(t.Width, t.Height);
+        src.ExtractSubset(preview, new SKRectI(t.X - inferArea.X, t.Y - inferArea.Y, t.X - inferArea.X + t.Width, t.Y - inferArea.Y + t.Height));
+        return EncodeResult(tileArea, patch, preview) with { Backend = CleanBackend.FlatFill };
+    }
+
+    private static CleanResult CropResultToTile(CleanResult inferred, CleanArea inferArea, CleanTileBounds t, bool includePreview, SKBitmap? predecodedInferSource)
+    {
+        var ox = t.X - inferred.Patch.X;
+        var oy = t.Y - inferred.Patch.Y;
+        var tileArea = new CleanArea(t.X, t.Y, t.Width, t.Height, []);
+        using var fullPatch = SkiaBuffers.DecodeBitmap(inferred.Patch.Image) ?? throw new CleanException("อ่านผลลบข้อความไม่ได้");
+        using var tilePatch = new SKBitmap(t.Width, t.Height);
+        if (!fullPatch.ExtractSubset(tilePatch, new SKRectI(ox, oy, ox + t.Width, oy + t.Height)))
+        {
+            using var canvas = new SKCanvas(tilePatch);
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawBitmap(fullPatch, new SKRect(ox, oy, ox + t.Width, oy + t.Height), new SKRect(0, 0, t.Width, t.Height));
+        }
+        SKBitmap? composite = null;
+        try
+        {
+            if (includePreview)
+            {
+                using var decoded = predecodedInferSource is null ? SkiaBuffers.DecodeBitmap(inferArea.Image) : null;
+                var inferSrc = predecodedInferSource ?? decoded ?? throw new CleanException("อ่านพื้นที่ลบข้อความไม่ได้");
+                var sx = t.X - inferArea.X;
+                var sy = t.Y - inferArea.Y;
+                using var srcSlice = new SKBitmap(t.Width, t.Height);
+                if (!inferSrc.ExtractSubset(srcSlice, new SKRectI(sx, sy, sx + t.Width, sy + t.Height)))
+                {
+                    using var canvas = new SKCanvas(srcSlice);
+                    canvas.Clear(SKColors.White);
+                    canvas.DrawBitmap(inferSrc, new SKRect(sx, sy, sx + t.Width, sy + t.Height), new SKRect(0, 0, t.Width, t.Height));
+                }
+                composite = Composite(srcSlice, tilePatch);
+            }
+            return EncodeResult(tileArea, tilePatch, composite) with { Backend = inferred.Backend, FellBackToCpu = inferred.FellBackToCpu };
+        }
+        finally { composite?.Dispose(); }
+    }
+
     internal static async Task<CleanResult> GenerateForDetectedTextAsync(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
         bool adaptContext = true, bool includePreview = true, SKBitmap? predecodedSource = null)
     {
         using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
         var source = predecodedSource ?? decoded;
-        if (region.Balloon is not null)
+        if (region.Balloon is not null || region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText)
         {
             using var flat = Trace.StartActivity("flat");
             if (await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token, includePreview, source), token).ConfigureAwait(false) is { } filled)

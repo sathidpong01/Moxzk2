@@ -122,32 +122,52 @@ internal static class DetachedTextTail
         }
     }
 
-    // Ink that continues beyond a free-standing caption can belong to the drawing.
-    internal static IEnumerable<SKPointI> CrossingInk(SKBitmap image, SourceRegion region, int dx, int dy, CancellationToken token)
+    // Ink that continues well beyond a free-standing caption can belong to drawing or panel lines.
+    // Ignore short adjacent glyphs/columns that stay within 16px outside the region bounds.
+    internal const int CrossingOuterMargin = 24;
+    internal const int CrossingMinOutsideExtent = 16;
+
+    internal sealed record CrossingComponent(InkComponent Component, List<SKPointI> InsidePoints, int OutsideExtent);
+
+    internal static List<CrossingComponent> ReadCrossingComponents(SKBitmap image, SourceRegion region, int dx, int dy,
+        CancellationToken token, int outerMargin = CrossingOuterMargin, int minOutsideExtent = CrossingMinOutsideExtent)
     {
+        var result = new List<CrossingComponent>();
         if (region.Kind is not (TextRegionKind.Aside or TextRegionKind.FreeText) ||
-            region.Width * region.Height > 1024 * 1024) yield break;
-        const int margin = 6;
+            region.Width * region.Height > 1024 * 1024) return result;
         var left = (int)region.X - dx;
         var top = (int)region.Y - dy;
         var right = (int)Math.Ceiling(region.X + region.Width) - dx;
         var bottom = (int)Math.Ceiling(region.Y + region.Height) - dy;
-        var search = new SKRectI(Math.Max(0, left - margin), Math.Max(0, top - margin),
-            Math.Min(image.Width, right + margin), Math.Min(image.Height, bottom + margin));
-        if (search.Width <= 0 || search.Height <= 0) yield break;
+        var search = new SKRectI(Math.Max(0, left - outerMargin), Math.Max(0, top - outerMargin),
+            Math.Min(image.Width, right + outerMargin), Math.Min(image.Height, bottom + outerMargin));
+        if (search.Width <= 0 || search.Height <= 0) return result;
         foreach (var component in ReadComponents(image, null, search, token))
         {
             token.ThrowIfCancellationRequested();
             var box = component.Bounds;
-            if (box.Left > left - margin && box.Top > top - margin &&
-                box.Right < right + margin && box.Bottom < bottom + margin) continue;
+            var outLeft = Math.Max(0, left - box.Left);
+            var outTop = Math.Max(0, top - box.Top);
+            var outRight = Math.Max(0, box.Right - right);
+            var outBottom = Math.Max(0, box.Bottom - bottom);
+            var maxOut = Math.Max(Math.Max(outLeft, outRight), Math.Max(outTop, outBottom));
+            if (maxOut <= minOutsideExtent) continue;
+            var inside = new List<SKPointI>();
             foreach (var index in component.Pixels)
             {
                 var x = search.Left + index % search.Width;
                 var y = search.Top + index / search.Width;
-                if (x >= left && x < right && y >= top && y < bottom) yield return new(x, y);
+                if (x >= left && x < right && y >= top && y < bottom) inside.Add(new(x, y));
             }
+            if (inside.Count >= 8) result.Add(new(component, inside, maxOut));
         }
+        return result;
+    }
+
+    internal static IEnumerable<SKPointI> CrossingInk(SKBitmap image, SourceRegion region, int dx, int dy, CancellationToken token)
+    {
+        foreach (var item in ReadCrossingComponents(image, region, dx, dy, token))
+            foreach (var pt in item.InsidePoints) yield return pt;
     }
 
     internal static List<InkComponent> ReadComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token)

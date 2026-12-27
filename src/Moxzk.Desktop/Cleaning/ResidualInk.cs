@@ -114,6 +114,31 @@ internal static class ResidualInk
             for (int k = Math.Max(left, x - n); k <= Math.Min(right - 1, x + n); k++)
                 mask[j * w + k] = 255;
         }
+        // Protect true continuous drawing/panel lines extending >16px outside Aside/FreeText bounds
+        // by clearing mask pixels within 2px of those lines so LaMa keeps the panel lines intact.
+        if (region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText && mask.Any(v => v != 0))
+        {
+            foreach (var crossing in DetachedTextTail.ReadCrossingComponents(source, region, area.X, area.Y, token))
+            {
+                if (crossing.Component.Pixels.Count < 16) continue;
+                var b = crossing.Component.Bounds;
+                // Distinguish thin/elongated panel lines or large connected artwork from small isolated marks.
+                var span = Math.Max(b.Width, b.Height);
+                var thin = Math.Min(b.Width, b.Height);
+                var isPanelOrArtLine = span >= 28 && (thin <= 14 || crossing.Component.Pixels.Count >= 120);
+                if (!isPanelOrArtLine) continue;
+                foreach (var pt in crossing.InsidePoints)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var y0 = Math.Max(0, pt.Y - 2);
+                    var y1 = Math.Min(h - 1, pt.Y + 2);
+                    var x0 = Math.Max(0, pt.X - 2);
+                    var x1 = Math.Min(w - 1, pt.X + 2);
+                    for (var y = y0; y <= y1; y++)
+                        Array.Clear(mask, y * w + x0, x1 - x0 + 1);
+                }
+            }
+        }
         foreach (var r in page.Regions.Where(r => r.Id != region.Id &&
             (r.Kind == TextRegionKind.BackgroundText || !LocalClean.HasReplacement(page, r))))
             for (int y = Top(r); y < Bottom(r); y++)
@@ -163,11 +188,21 @@ internal static class ResidualInk
         var beforeRow = before.RowBytes;
         var afterBgra = SkiaBuffers.BgraSpan(after);
         var afterRow = after.RowBytes;
-        int lost = 0;
-        foreach (var point in DetachedTextTail.CrossingInk(before, r, dx, dy, token))
-            if (Dark(SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, point.X, point.Y)) &&
-                White(SkiaBuffers.ReadPixel(after, afterBgra, afterRow, point.X, point.Y)) && ++lost >= 12)
+        // Gate by meaningful art-line loss (ratio and minimum erased ink) per crossing line component
+        // rather than a raw >=12px border ink threshold.
+        foreach (var crossing in DetachedTextTail.ReadCrossingComponents(before, r, dx, dy, token))
+        {
+            int insideDark = 0, lost = 0;
+            foreach (var point in crossing.InsidePoints)
+            {
+                if (!Dark(SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, point.X, point.Y))) continue;
+                insideDark++;
+                if (White(SkiaBuffers.ReadPixel(after, afterBgra, afterRow, point.X, point.Y))) lost++;
+            }
+            if (insideDark == 0) continue;
+            if (lost >= Math.Max(48, insideDark / 4) || (insideDark >= 24 && lost >= 24 && lost * 2 >= insideDark))
                 return true;
+        }
         for (int y = top; y < bottom; y++)
         {
             token.ThrowIfCancellationRequested();
