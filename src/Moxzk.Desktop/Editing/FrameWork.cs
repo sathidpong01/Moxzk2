@@ -48,13 +48,6 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         }), manual);
     }
 
-    internal static PageDocument RecordFit(this PageDocument page, IEnumerable<TextObject> targets, bool manual)
-    {
-        var fit = page.Evidence.Fit;
-        foreach (var t in targets.Where(t => !string.IsNullOrEmpty(t.Source) || page.Regions.Any(r => r.TextId == t.Id))) fit = fit.SetItem(t.Id, FitBasis(page, t, manual));
-        return page with { Evidence = page.Evidence with { Fit = fit } };
-    }
-
     internal static WorkState CleanState(PageDocument page, SourceRegion r)
     {
         if (page.Evidence.Clean.TryGetValue(r.Id, out var proof))
@@ -135,5 +128,15 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
                 r.TextId is { } id ? texts.GetValueOrDefault(id) : null, recipe)),
                 .. page.Texts.Where(t => !linked.Contains(t.Id)).Select(t => Evaluate(page, null, t, recipe))];
         }
+    }
+}
+
+internal static class FitEvidence
+{
+    internal static PageDocument RecordFit(this PageDocument page, IEnumerable<TextObject> targets, bool manual)
+    {
+        var fit = page.Evidence.Fit;
+        foreach (var t in targets.Where(t => !string.IsNullOrEmpty(t.Source) || page.Regions.Any(r => r.TextId == t.Id))) fit = fit.SetItem(t.Id, FrameWork.FitBasis(page, t, manual));
+        return page with { Evidence = page.Evidence with { Fit = fit } };
     }
 }

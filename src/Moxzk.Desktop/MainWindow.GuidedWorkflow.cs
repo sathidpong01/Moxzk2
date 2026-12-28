@@ -199,14 +199,16 @@ public sealed partial class MainWindow
             var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, pendingPages, mcpPendingCount, dualLocalPath, polishCount > 0);
             var startPages = plan.Pages;
             var startRecipe = plan.Recipe;
-            var startButtonLabel = !dualLocalPath && pageWork.Any(p => p.HasEvidence) && !_guidedReplace && !_guidedCompare
+            var startButtonLabel = !dualLocalPath && pageWork.Any(p => p.HasEvidence && startPages.Contains(p.Id)) && !_guidedReplace && !_guidedCompare
                 ? $"ทำงานต่อ {plan.Pages.Length} หน้า" : plan.Label;
             var launchAssistant = plan.LaunchAssistant || HasActiveAssistantSession && AssistantPlan?.Mode == AssistantRunMode.Polish;
             var mcpReadyToExport = plan.ReadyToExport;
             var pageCount = startPages.Length;
             var followup = !dualLocalPath && run is { Complete: true, Ended: false } && GuidedFollowup(run) && scopedPages.All(run.Pages.Contains);
             var completed = !active && !launchAssistant && (mcpReadyToExport || pageCount == 0 || followup);
-            var blockingReview = BlockingGuidedReview(run, ready, postReview);
+            // Keep previous concerns accessible without blocking work on newly imported pages.
+            var blockingReview = run != null && startPages.Any(id => !run.Pages.Contains(id))
+                ? null : BlockingGuidedReview(run, ready, postReview);
             var prerequisite = !active && !busy && blockingReview is null && (followup || pageCount > 0)
                 ? GuidedPrerequisite(followup ? GuidedFollowupRecipe(run!) : startRecipe) : "";
             var canPause = runningAutomation && !_automationCancellation!.IsCancellationRequested;
@@ -349,7 +351,7 @@ public sealed partial class MainWindow
             if (_guidedPreparingWork) status = "กำลังเตรียมงาน";
             if (runningAutomation && !canPause) status = "กำลังพักงาน";
             GuidedStatus.Classes.Set("Warning", prerequisite.Length != 0 || failed > 0 && !runningAutomation);
-            if (!busy && !active && !blocked && (reviews > 0 || pageWork.Any(p => p.HasEvidence) && pageCount > 0) &&
+            if (run == null && _assistantSession == null && !_launchingAssistant && !busy && !active && !blocked && (reviews > 0 || pageWork.Any(p => p.HasEvidence) && pageCount > 0) &&
                 prerequisite.Length == 0 && focusNote == null)
             {
                 var disclosure = launchAssistant ? "ผู้ช่วยแปล" :
