@@ -233,7 +233,7 @@ internal static class AutomaticLettering
     {
         var results = new Dictionary<Guid, BalloonPlacement>();
         var pairs = page.Regions.Join(targets, r => r.TextId, t => (Guid?)t.Id, (r, t) => (r, t))
-            .Where(p => CanArrange(p.r, p.t)).ToArray();
+            .Where(p => p.t.Angle.GetValueOrDefault() == 0 && CanArrange(p.r, p.t)).ToArray();
         if (pairs.Length == 0) return results;
         // A deliberate line repeated in another balloon is useful local segmentation evidence.
         protectedWords = protectedWords.Concat(page.Texts.Where(t => t.Text.Contains('\n'))

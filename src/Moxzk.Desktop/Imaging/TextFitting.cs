@@ -80,18 +80,59 @@ public static class TextFitting
         return Overflows(text, layout);
     }
 
-    public static double? FontSizeToFit(TextObject text)
+    internal static bool Overflows(PageDocument page, TextObject text, TextLayout layout, BalloonSafeArea? safe = null)
     {
-        if (!Overflows(text)) return text.FontSize;
+        if (Overflows(text, layout)) return true;
+        if (text.Angle.GetValueOrDefault() == 0 || string.IsNullOrWhiteSpace(text.Text)) return false;
+        var region = page.Regions.FirstOrDefault(r => r.TextId == text.Id);
+        var offset = DrawingOffset(text, layout) + new Vector(text.X, text.Y);
+        var rotation = text.Rotation();
+        // Include overhangs, tone marks and underline before transforming into page coordinates.
+        var ink = InkBounds(layout).Translate(offset).Inflate(text.OutlineWidth).TransformToAABB(rotation);
+        if (ink.Left < 0 || ink.Top < 0 || ink.Right > page.PixelWidth || ink.Bottom > page.PixelHeight) return true;
+        if (region?.Balloon is { } box && !box.Contains(ink.Left, ink.Top, ink.Right, ink.Bottom)) return true;
+        if (safe == null) return false;
+        var half = safe.WidthAt(ink.Top, ink.Bottom) / 2;
+        return ink.Left < safe.CenterX - half || ink.Right > safe.CenterX + half;
+    }
+
+    internal static bool Overflows(PageDocument page, TextObject text)
+    {
+        using var layout = PageDrawing.CreateTextLayout(text);
+        return Overflows(page, text, layout);
+    }
+
+    internal static double? FontSizeToFit(PageDocument page, TextObject text, CancellationToken token = default)
+    {
+        if (text.Angle.GetValueOrDefault() == 0) return FontSizeToFit(text);
+        BalloonSafeArea? safe = null;
+        if (page.Regions.FirstOrDefault(r => r.TextId == text.Id) is { Kind: TextRegionKind.Balloon, Balloon: not null } region)
+        {
+            using var source = SkiaBuffers.DecodeBitmap(page.Artwork);
+            if (source == null || (safe = BalloonSafeArea.Analyze(source, page, region, 0, token)) == null) return null;
+        }
+        return FindSize(text, candidate =>
+        {
+            token.ThrowIfCancellationRequested();
+            using var layout = PageDrawing.CreateTextLayout(candidate);
+            return Overflows(page, candidate, layout, safe);
+        });
+    }
+
+    public static double? FontSizeToFit(TextObject text) => FindSize(text, Overflows);
+
+    private static double? FindSize(TextObject text, Func<TextObject, bool> exceeds)
+    {
+        if (!exceeds(text)) return text.FontSize;
         var minimum = Math.Min(MinimumAutomaticFontSize, text.FontSize);
         // Font hinting/wrapping can overflow at the minimum while a larger candidate still fits.
-        double? fit = Overflows(text with { FontSize = minimum }) ? null : minimum;
+        double? fit = exceeds(text with { FontSize = minimum }) ? null : minimum;
         var low = (int)Math.Ceiling(minimum);
         var high = (int)Math.Floor(text.FontSize);
         while (low <= high)
         {
             var size = low + (high - low) / 2;
-            if (Overflows(text with { FontSize = size })) high = size - 1;
+            if (exceeds(text with { FontSize = size })) high = size - 1;
             else { fit = size; low = size + 1; }
         }
         return fit;
@@ -101,7 +142,7 @@ public static class TextFitting
     {
         foreach (var page in pages)
         foreach (var text in page.Texts)
-            if (Overflows(text)) return (page, text);
+            if (Overflows(page, text)) return (page, text);
         return null;
     }
 }

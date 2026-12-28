@@ -30,7 +30,7 @@ Phase 1B บน main ฐาน 0ee1967c ยังไม่ commit ดู [วิ
 | 2C | รอตรวจรวม | [ทำงานต่อตามสถานะกรอบ](../verification/comic-translate-2c.md) |
 | 2D | รอตรวจรวม | [ตรวจไฟล์นำเข้าและลองใหม่เฉพาะไฟล์เสีย](../verification/comic-translate-2d.md) |
 | 3A | รอตรวจรวม | [หมุนข้อความไทยรอบกลางกรอบ](../verification/comic-translate-3a.md) |
-| 3B | รอ 3A | Fit ในพิกัดหมุน |
+| 3B | รอตรวจรวม | [ตรวจพื้นที่หมึกหลังหมุนและย่ออักษร](../verification/comic-translate-3b.md) |
 | 3C | รอ 3B | ตรวจมุมและความแม่นยำ |
 | 3D | วัดได้ตั้งแต่ 0 | ตัดสินใจจากเวลาและ RAM |
 

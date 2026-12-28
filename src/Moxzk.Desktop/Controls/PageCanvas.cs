@@ -99,7 +99,7 @@ public sealed partial class PageCanvas : Control
     public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null || _selectionAnchor is not null || _moveStart is not null || _paintStroke is not null;
     public event Action? EditGestureEnded;
     public event Action? EditSourceRequested;
-    public bool SelectedTextOverflows => (LetteringResizePreview ?? _document?.SelectedText) is { } text && TextFitting.Overflows(text, GetLayout(text));
+    public bool SelectedTextOverflows => (LetteringResizePreview ?? _document?.SelectedText) is { } text && _page is { } page && TextFitting.Overflows(page, text, GetLayout(text));
     internal bool IsResizingLettering => _resizing && _dragStart is not null;
     public bool AddMode
     {
@@ -416,7 +416,7 @@ public sealed partial class PageCanvas : Control
                     DrawSearchMatches(context, text, layout, bounds);
                 else if (searchSource && HasSearchMatch(text.Source) && linkedTextIds?.Contains(text.Id) != true)
                     context.DrawRectangle(null, _searchPen, bounds);
-                var overflow = TextFitting.Overflows(text, layout);
+                var overflow = TextFitting.Overflows(page, text, layout);
                 if (selected || overflow)
                     context.DrawRectangle(null, overflow ? _overflowPen : _selectionPen, bounds);
                 if (selected && _document?.HasMultipleTexts == false && _selectionAnchor is null)

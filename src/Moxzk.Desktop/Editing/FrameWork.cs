@@ -111,6 +111,7 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
 
     internal static WorkState FitState(PageDocument page, TextObject t)
     {
+        if (t.Angle.GetValueOrDefault() != 0 && TextFitting.Overflows(page, t)) return WorkState.Review;
         if (page.Evidence.Fit.TryGetValue(t.Id, out var proof))
         {
             var current = FitBasis(page, t, proof.Manual);

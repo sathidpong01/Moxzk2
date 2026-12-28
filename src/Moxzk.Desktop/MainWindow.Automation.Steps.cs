@@ -46,6 +46,10 @@ public sealed partial class MainWindow
                         if (layouts.TryGetValue(t.Id, out var layout) && layout.Apply(t) == t) layouts.Remove(t.Id);
                 }
                 var (sizes, shifts, issues) = await Task.Run(() => MeasureFit(page, targets, run.McpStep, token), token);
+                foreach (var text in targets.Where(t => t.Angle.GetValueOrDefault() != 0 && !sizes.ContainsKey(t.Id) &&
+                             TextFitting.Overflows(page, t)))
+                    run.Note(page.Id, page.Regions.FirstOrDefault(r => r.TextId == text.Id)?.Id, job.Step,
+                        "ข้อความเอียงอาจล้น · ตรวจขนาดและตำแหน่ง");
                 foreach (var issue in issues.Where(i => i.Type is "possibleResidualInk" or "artworkCollision"))
                 {
                     if (issue.Type == "possibleResidualInk" && run.Notes.Any(n => n.PageId == page.Id &&
@@ -70,7 +74,7 @@ public sealed partial class MainWindow
         foreach (var text in targets)
         {
             token.ThrowIfCancellationRequested();
-            if (TextFitting.FontSizeToFit(text) is { } size && size < text.FontSize)
+            if (TextFitting.FontSizeToFit(page, text, token) is { } size && size < text.FontSize)
                 sizes[text.Id] = size;
         }
         if (!inspectArtwork || targets.Length == 0 || page.Patches.IsEmpty) return (sizes, [], []);

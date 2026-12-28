@@ -11,7 +11,7 @@ internal static class ArtworkFit
     // Editing a record creates a new instance. Never reposition manual or reopened lettering.
     private static readonly ConditionalWeakTable<TextObject, object> Generated = new();
     internal static void Track(TextObject text) => Generated.GetOrCreateValue(text);
-    internal static bool CanMove(TextObject text) => Generated.TryGetValue(text, out _);
+    internal static bool CanMove(TextObject text) => text.Angle.GetValueOrDefault() == 0 && Generated.TryGetValue(text, out _);
 
     internal sealed record Finding(Guid RegionId, Guid TextId, string Type, string Suggestion)
     {
@@ -74,7 +74,7 @@ internal static class ArtworkFit
     {
         using var layout = PageDrawing.CreateTextLayout(text);
         var offset = TextFitting.DrawingOffset(text, layout) + new Vector(text.X, text.Y);
-        return LetteringOutline.Shape(layout).Children.Select(g => g.Bounds.Translate(offset))
+        return LetteringOutline.Shape(layout).Children.Select(g => g.Bounds.Translate(offset).TransformToAABB(text.Rotation()))
             .Where(b => b.Width > 0 && b.Height > 0).ToArray();
     }
 
@@ -168,7 +168,7 @@ internal static class ArtworkFit
         var cleanRow = clean.RowBytes;
         var boxes = new Dictionary<Guid, Rect>();
         foreach (var t in page.Texts)
-            boxes[t.Id] = new Rect(t.X, t.Y, t.Width, t.Height).Inflate(t.OutlineWidth + 1);
+            boxes[t.Id] = t.RotatedBounds().Inflate(t.OutlineWidth + 1);
         var dialogue = page.Regions.Where(r => r.Kind == TextRegionKind.Balloon).Select(r => r.TextId).ToHashSet();
         var sizes = page.Texts.Where(t => dialogue.Contains(t.Id)).Select(t => t.FontSize).Order().ToArray();
         foreach (var r in page.Regions)
@@ -182,7 +182,7 @@ internal static class ArtworkFit
                 Warn("smallFont", "shorten");
             else if (r.Kind == TextRegionKind.Balloon && sizes.Length >= 3 && text.FontSize < sizes[sizes.Length / 2] * .65)
                 Warn("smallRelativeFont", "checkEmphasis");
-            if (TextFitting.Overflows(text)) Warn("overflow", "shorten");
+            if (TextFitting.Overflows(page, text)) Warn("overflow", "shorten");
             if (!adjust && McpLettering.Awkward(text)) Warn("awkwardLineBreak", "reflow");
             if (NarrowColumn(r) && AdjacentInk(clean, r, token)) Warn("incompleteTextBounds", "checkColumns");
             if (!LocalClean.HasMatchingPatch(page, r))

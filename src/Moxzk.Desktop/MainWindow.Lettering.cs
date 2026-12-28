@@ -113,7 +113,7 @@ public sealed partial class MainWindow
             else if (existing is not null) lettering = existing with { Text = output.Text };
             else return false;
             using var layout = PageDrawing.CreateTextLayout(lettering);
-            var overflow = TextFitting.Overflows(lettering, layout);
+            var overflow = TextFitting.Overflows(page, lettering, layout);
             overflows |= overflow;
             TextObject? placed = null;
             if (!overflow && appearance is { Frame: not null, AutomaticSize: null })
@@ -141,7 +141,7 @@ public sealed partial class MainWindow
         if (_fitCancellation is not null || !CanManagePages || Canvas.IsEditingSelection) return;
         CommitPendingEdits();
         var selected = Document.SelectedTexts.ToArray();
-        if (selected.Length == 0) return;
+        if (selected.Length == 0 || Document.SelectedPage is not { } fitPage) return;
         var snapshot = Document.CaptureSnapshot();
         using var cancellation = new CancellationTokenSource();
         _fitCancellation = cancellation;
@@ -158,7 +158,7 @@ public sealed partial class MainWindow
                 foreach (var text in selected)
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
-                    if (TextFitting.FontSizeToFit(text) is { } size) sizes.Add(text.Id, size);
+                    if (TextFitting.FontSizeToFit(fitPage, text, cancellation.Token) is { } size) sizes.Add(text.Id, size);
                     else failed++;
                 }
                 return (Sizes: sizes, Failed: failed);
