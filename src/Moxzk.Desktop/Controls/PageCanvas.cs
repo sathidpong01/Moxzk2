@@ -419,13 +419,17 @@ public sealed partial class PageCanvas : Control
                 if (selected && _document?.HasMultipleTexts == false && _selectionAnchor is null)
                     context.DrawRectangle(SelectionBrush, null, HandleBounds(bounds));
             }
-            if (!page.TranslationSources.IsEmpty && !_compareOriginal)
+            if (ShowFrameWork && page.HasEvidence && !_compareOriginal)
                 DrawTranslationWarnings(context, page, visible);
             if (_selectionPreview is { } marquee)
                 context.DrawRectangle(SelectionFill, _marqueePen, marquee);
         }
     }
 
+    internal bool ShowFrameWork { get; set; } = true;
+    internal Processing.WorkflowRecipe FrameRecipe { get; set; } = Processing.WorkflowRecipe.FullAutomatic;
+    private readonly FormattedText _reviewLabel = new("ตรวจกรอบ", System.Globalization.CultureInfo.CurrentCulture,
+        FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.Black);
     private readonly FormattedText _changedLabel = new(TranslationBasis.Warning, System.Globalization.CultureInfo.CurrentCulture,
         FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.Black);
     private readonly FormattedText _changedMarker = new("!", System.Globalization.CultureInfo.InvariantCulture,
@@ -433,16 +437,18 @@ public sealed partial class PageCanvas : Control
 
     private void DrawTranslationWarnings(DrawingContext context, PageDocument page, Rect visible)
     {
+        var review = FrameWork.ForPage(page, FrameRecipe).Where(f => f.Review).Select(f => f.Id).ToHashSet();
         var links = page.Regions.Where(r => r.TextId.HasValue).ToDictionary(r => r.TextId!.Value);
         using var screen = context.PushTransform(Matrix.CreateScale(1 / Scale, 1 / Scale));
         foreach (var text in page.Texts)
         {
             var region = links.GetValueOrDefault(text.Id);
-            if (!TranslationBasis.Changed(page, text, region?.Source ?? text.Source)) continue;
+            var changed = TranslationBasis.Changed(page, text, region?.Source ?? text.Source);
+            if (!changed && !review.Contains(region?.Id ?? text.Id)) continue;
             var rect = region != null && (RegionMode || region.Id == _document?.SelectedRegionId)
                 ? RegionBounds(region) : TextBounds(text);
             if (!rect.Intersects(visible)) continue;
-            var label = _document?.SelectedTextId == text.Id ? _changedLabel : _changedMarker;
+            var label = _document?.SelectedTextId == text.Id ? changed ? _changedLabel : _reviewLabel : _changedMarker;
             double width = label.Width + 12, height = label.Height + 4;
             double x = Math.Clamp(rect.Left * Scale, visible.Left * Scale, Math.Max(visible.Left * Scale, visible.Right * Scale - width));
             double y = Math.Max(visible.Top * Scale, rect.Top * Scale - height - 3);

@@ -30,7 +30,9 @@ public sealed partial class MainWindow
             case WorkflowStep.Translate: return await PrepareAutomationTranslationAsync(job, page, token);
             case WorkflowStep.Clean: return await PrepareAutomationCleanAsync(job, page, token);
             default:
-                var targets = page.Texts.Where(t => _automationRun!.Recipe.Translate == StepPolicy.Skip || _automationRun.UpdatedTexts.Contains(t.Id)).ToArray();
+                var targets = page.Texts.Where(t => _automationRun!.InWorkspace && !_automationRun.SingleStep
+                    ? FrameWork.CanFit(page, t) && (_automationRun.UpdatedTexts.Contains(t.Id) || FrameWork.FitState(page, t) == WorkState.Pending)
+                    : _automationRun.Recipe.Translate == StepPolicy.Skip || _automationRun.UpdatedTexts.Contains(t.Id)).ToArray();
                 if (targets.Length == 0) return null;
                 var run = _automationRun!;
                 Dictionary<Guid, BalloonPlacement> layouts = [];
@@ -84,7 +86,7 @@ public sealed partial class MainWindow
     {
         var run = _automationRun!; var settings = run.Settings;
         var regions = page.Regions.Where(r => r.Kind != TextRegionKind.BackgroundText &&
-            (run.CompareSource || string.IsNullOrWhiteSpace(r.Source))).ToArray();
+            (run.CompareSource || (run.SingleStep ? string.IsNullOrWhiteSpace(r.Source) : FrameWork.NeedsRead(page, r)))).ToArray();
         if (regions.Length == 0) return null;
         var readings = job.Draft?.Readings.Where(r => Document.IsCurrentOcrTarget(r.Target with { DocumentId = Document.DocumentId })).ToList() ?? [];
         var remaining = regions.Where(r => !readings.Any(v => v.Target.RegionId == r.Id)).ToArray();
@@ -586,7 +588,7 @@ public sealed partial class MainWindow
     {
         if (region.Kind == TextRegionKind.BackgroundText) return false;
         // A standalone manual Clean can intentionally clear artwork before lettering.
-        var automatic = run.McpStep || run.Recipe.Translate != StepPolicy.Skip ||
+        var automatic = run.McpStep || run.InWorkspace && !run.SingleStep && run.Recipe.Clean == StepPolicy.Automatic || run.Recipe.Translate != StepPolicy.Skip ||
             run.Recipe.Clean == StepPolicy.Automatic &&
                 (run.Recipe.Read != StepPolicy.Skip || run.Recipe.Detect != StepPolicy.Skip ||
                  run.InWorkspace && !run.SingleStep && run.Settings.McpEnabled);
@@ -596,7 +598,7 @@ public sealed partial class MainWindow
             run.Note(page.Id, region.Id, WorkflowStep.Clean, "ยังไม่มีต้นฉบับหรือคำแปล · เก็บภาพเดิมไว้");
             return false;
         }
-        return !LocalClean.HasMatchingPatch(page, region);
+        return LocalClean.NeedsClean(page, region);
     }
 
     private static async Task<T> MeasureWorkflowAsync<T>(Func<Task<T>> work, Action<TimeSpan> record)

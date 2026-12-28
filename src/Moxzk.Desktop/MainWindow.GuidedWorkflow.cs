@@ -55,8 +55,55 @@ public sealed partial class MainWindow
         2 => Document.Pages.Where(p => _guidedPages.Contains(p.Id)).Select(p => p.Id).ToArray(),
         _ => Document.Pages.Select(p => p.Id).ToArray()
     };
-    private Guid[] GuidedPendingPages => CurrentGuidedRun is not { } run || run.Ended && (_guidedReplace || _guidedCompare)
-        ? GuidedPages : GuidedPages.Where(id => !run.CompletedPages.Contains(id)).ToArray();
+    private Guid[] GuidedPendingPages
+    {
+        get
+        {
+            var scope = GuidedPages.ToHashSet();
+            if (_guidedReplace || _guidedCompare) return GuidedPages;
+            var run = CurrentGuidedRun;
+            return Document.Pages.Where(p => scope.Contains(p.Id) &&
+                (run == null || !run.CompletedPages.Contains(p.Id) || run.InvalidPages.Contains(p.Id) ||
+                    p.HasEvidence && FrameWork.ForPage(p, GuidedRecipe).Any(f => f.Translate == WorkState.Pending ||
+                        f.Clean == WorkState.Pending || f.Fit == WorkState.Pending)) &&
+                (GuidedRecipe.Detect != StepPolicy.Skip && NeedsDetection(p) ||
+                    FrameWork.ForPage(p, GuidedRecipe).Any(f => f.Pending))).Select(p => p.Id).ToArray();
+        }
+    }
+
+    private void ToggleFrameWorkClicked(object? sender, RoutedEventArgs e)
+    {
+        Canvas.ShowFrameWork = ShowFrameWork.IsChecked == true;
+        Canvas.InvalidateVisual();
+    }
+
+    private void ReviewFrameWorkClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedOptions.Flyout?.Hide();
+        var scope = GuidedPages.ToHashSet();
+        var items = Document.Pages.Where(p => scope.Contains(p.Id)).SelectMany(p =>
+            FrameWork.ForPage(p, GuidedRecipe).Where(f => f.Review).Select(f => (Page: p, Frame: f))).ToArray();
+        if (items.Length == 0) return;
+        int i = Array.FindIndex(items, pair => pair.Page.Id == Document.SelectedPageId &&
+            pair.Frame.Id == (Document.SourceOfSelection?.Id ?? Document.SelectedTextId));
+        var (page, frame) = items[(i + 1) % items.Length];
+        CommitPendingEdits();
+        Document.SelectPage(page.Id);
+        if (page.Regions.FirstOrDefault(r => r.Id == frame.Id) is { } region)
+        {
+            Canvas.RegionMode = true;
+            Document.SelectRegion(frame.Id);
+            Canvas.Reveal(new(region.X, region.Y, region.Width, region.Height), true);
+        }
+        else
+        {
+            Canvas.RegionMode = false;
+            Document.SelectText(frame.Id);
+            if (Document.SelectedText is { } t) Canvas.Reveal(new(t.X, t.Y, t.Width, t.Height), true);
+        }
+        SetInspectorDocked(true);
+        ShowProperties();
+    }
 
     private void InitializeGuidedWorkflow()
     {
@@ -138,13 +185,22 @@ public sealed partial class MainWindow
             ToolTip.SetTip(GuidedGoogleRead, IsGoogleApiEnabled ? null : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
             GuidedEnd.IsVisible = active && !busy;
             GuidedRetry.IsVisible = run is { Ended: false } && review is not null && !busy && failed > 0;
+            var selectedScope = scopedPages.ToHashSet();
+            var pageWork = Document.Pages.Where(p => selectedScope.Contains(p.Id)).ToArray();
+            var work = pageWork.SelectMany(p => FrameWork.ForPage(p, GuidedRecipe)).ToArray();
+            var reviews = work.Count(f => f.Review);
+            ReviewFrameWork.IsVisible = reviews > 0;
+            ReviewFrameWork.Content = $"ตรวจกรอบถัดไป ({reviews})";
+            ReviewFrameWork.IsEnabled = !busy && !blocked;
+            Canvas.FrameRecipe = GuidedRecipe;
             var pendingPages = GuidedPendingPages;
             var mcpPendingCount = !Document.Pages.IsEmpty && IsMcpEnabled ? CountMcpTranslationPendingPages(scopedPages) : 0;
             var dualLocalPath = UsesMcpTranslationPath || IsLocalOnlyMode;
             var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, pendingPages, mcpPendingCount, dualLocalPath, polishCount > 0);
             var startPages = plan.Pages;
             var startRecipe = plan.Recipe;
-            var startButtonLabel = plan.Label;
+            var startButtonLabel = !dualLocalPath && pageWork.Any(p => p.HasEvidence) && !_guidedReplace && !_guidedCompare
+                ? $"ทำงานต่อ {plan.Pages.Length} หน้า" : plan.Label;
             var launchAssistant = plan.LaunchAssistant || HasActiveAssistantSession && AssistantPlan?.Mode == AssistantRunMode.Polish;
             var mcpReadyToExport = plan.ReadyToExport;
             var pageCount = startPages.Length;
@@ -293,6 +349,17 @@ public sealed partial class MainWindow
             if (_guidedPreparingWork) status = "กำลังเตรียมงาน";
             if (runningAutomation && !canPause) status = "กำลังพักงาน";
             GuidedStatus.Classes.Set("Warning", prerequisite.Length != 0 || failed > 0 && !runningAutomation);
+            if (!busy && !active && !blocked && (reviews > 0 || pageWork.Any(p => p.HasEvidence) && pageCount > 0) &&
+                prerequisite.Length == 0 && focusNote == null)
+            {
+                var disclosure = launchAssistant ? "ผู้ช่วยแปล" :
+                    startRecipe.Translate != StepPolicy.Skip && work.Any(f => f.Translate == WorkState.Pending || f.Read == WorkState.Pending)
+                    ? startRecipe.Images == ImageInputMode.Page ? "Google · ข้อความและภาพหน้า" : "Google · ข้อความ"
+                    : "ในเครื่อง";
+                if (startRecipe.Reader == ReadingEngine.Google && startRecipe.Read != StepPolicy.Skip)
+                    disclosure = "Google · ภาพอ่านต้นฉบับและข้อความ";
+                status = $"ทำได้ {work.Count(f => f.Pending)} กรอบ · ตรวจ {reviews} · {disclosure}";
+            }
             GuidedStatus.Text = status;
             var timing = !busy && run is not null
                 ? string.Join('\n', new[] { WorkflowTimeLabel(run, separator: ""), WorkflowTimingDetails(run) }.Where(part => part.Length > 0))
@@ -436,8 +503,7 @@ public sealed partial class MainWindow
         var prepPages = hasPrepStage
             ? scopedPages.Where(id => pagesById.GetValueOrDefault(id) is { } page &&
                 (prepRecipe.Detect != StepPolicy.Skip && NeedsDetection(page) ||
-                 prepRecipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
-                    string.IsNullOrWhiteSpace(r.Source) && !(IsMcpEnabled && _automationRun?.Notes.Any(note =>
+                 prepRecipe.Read != StepPolicy.Skip && page.Regions.Any(r => FrameWork.NeedsRead(page, r) && !(IsMcpEnabled && _automationRun?.Notes.Any(note =>
                         note.PageId == id && note.RegionId == r.Id && note.Step == WorkflowStep.Read) == true)))).ToArray()
             : [];
 
@@ -447,7 +513,7 @@ public sealed partial class MainWindow
             ? scopedPages.Where(id => pagesById.GetValueOrDefault(id) is { } page &&
                 page.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) &&
                 (finishRecipe.Clean != StepPolicy.Skip && page.Regions.Any(r => Cleaning.LocalClean.NeedsClean(page, r)) ||
-                 finishRecipe.Fit != StepPolicy.Skip && page.Texts.Any(t => TextFitting.FontSizeToFit(t) is { } size && size < t.FontSize))).ToArray()
+                 finishRecipe.Fit != StepPolicy.Skip && FrameWork.ForPage(page, recipe).Any(f => f.Fit == WorkState.Pending))).ToArray()
             : [];
 
         if (UsesMcpTranslationPath)

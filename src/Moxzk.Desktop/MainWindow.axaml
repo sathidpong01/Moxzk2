@@ -473,6 +473,8 @@
                             <TextBlock Text="วิธีอ่านต้นฉบับ" Classes="meta" />
                             <ComboBox Name="GuidedReader" SelectionChanged="GuidedReaderChanged" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ" />
                             <CheckBox Name="GuidedDetectStop" Content="ให้ฉันตรวจกรอบก่อนทำต่อ" IsCheckedChanged="GuidedDetectStopChanged" />
+                            <CheckBox Name="ShowFrameWork" Content="แสดงจุดตรวจบนภาพ" IsChecked="True" Click="ToggleFrameWorkClicked" />
+                            <Button Name="ReviewFrameWork" Content="ไปยังกรอบที่ต้องตรวจ" Click="ReviewFrameWorkClicked" IsVisible="False" HorizontalAlignment="Stretch" />
                             <Button Name="GuidedCustomize" Content="ปรับขั้นตอน…" Click="GuidedCustomizeClicked" HorizontalAlignment="Stretch" />
                             <Button Name="GuidedReport" Content="ดูรายงานล่าสุด" IsVisible="False" Click="GuidedReportClicked" HorizontalAlignment="Stretch" />
                             <Button Name="GuidedGoogleRead" Content="อ่านกรอบที่เหลือด้วย Google" IsVisible="False" Click="GuidedGoogleReadClicked" HorizontalAlignment="Stretch" />

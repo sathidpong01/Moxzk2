@@ -22,7 +22,7 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     public static bool NeedsRead(PageDocument page, StoryContext story, WorkflowRecipe recipe)
     {
         if (recipe.Read == StepPolicy.Skip || !page.Regions.Any(r =>
-            r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return false;
+            FrameWork.NeedsRead(page, r))) return false;
         if (recipe.Read != StepPolicy.Automatic || recipe.Translate != StepPolicy.Automatic) return true;
 
         // OCR can leave blank decorations even after the page was translated and its memory saved.

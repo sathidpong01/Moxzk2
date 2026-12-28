@@ -27,7 +27,7 @@ Phase 1B บน main ฐาน 0ee1967c ยังไม่ commit ดู [วิ
 | 1D | ตรวจแล้ว | [ตรวจคราบหลังซ่อมและเปิด Review](../verification/comic-translate-1d.md) |
 | 2A | รอตรวจรวม | [ติดตามต้นฉบับหลังแปล](../verification/comic-translate-2a.md) |
 | 2B | รอตรวจรวม | [เก็บหลักฐานงานรายกรอบ](../verification/comic-translate-2b.md) |
-| 2C | รอ 2B | เชื่อมปุ่มทำงานต่อ |
+| 2C | รอตรวจรวม | [ทำงานต่อตามสถานะกรอบ](../verification/comic-translate-2c.md) |
 | 2D | ทำแยกได้ | ทดสอบไฟล์เสียปนดี |
 | 3A | ยังไม่เริ่ม | geometry และ export |
 | 3B | รอ 3A | Fit ในพิกัดหมุน |

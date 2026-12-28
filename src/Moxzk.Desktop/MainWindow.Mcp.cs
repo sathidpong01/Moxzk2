@@ -294,7 +294,7 @@ public sealed partial class MainWindow
             }
 
             var fitTargets = item.RunFit
-                ? page.Texts.Where(t => item.CreatedTextIds.Count == 0 || item.CreatedTextIds.Contains(t.Id)).ToArray()
+                ? page.Texts.Where(t => (item.CreatedTextIds.Count == 0 || item.CreatedTextIds.Contains(t.Id)) && FrameWork.CanFit(page, t)).ToArray()
                 : [];
             var cleaned = patches.Count == 0 ? page : page with
             {

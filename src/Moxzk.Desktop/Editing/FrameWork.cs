@@ -67,6 +67,8 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         if (page.Patches.IsEmpty) return WorkState.Pending;
         var known = page.Evidence.Clean.Values.SelectMany(c => c.Parts.Keys).ToHashSet();
         // Unattributed legacy edits, including incomplete tile sets, must not be overwritten.
+        if (LocalClean.HasMatchingPatch(page with { Patches = [.. page.Patches.Where(p => !known.Contains(p.Id))] }, r))
+            return WorkState.Review;
         var tiles = LocalClean.GetTileBounds(page, r);
         return page.Patches.Any(p => !known.Contains(p.Id) && tiles.Any(t => t.X == p.X && t.Y == p.Y &&
             p.Width == t.Width && p.Height == t.Height)) ? WorkState.Review : WorkState.Pending;
@@ -91,6 +93,20 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         var fit = recipe.Fit == StepPolicy.Skip ? WorkState.Skipped :
             !translated || stale ? WorkState.Waiting : FitState(page, t!);
         return new(id, read, translate, clean, fit);
+    }
+
+    internal static bool NeedsRead(PageDocument page, SourceRegion r) =>
+        r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source) &&
+        !page.Texts.Any(t => t.Id == r.TextId && !string.IsNullOrWhiteSpace(t.Text));
+
+    internal static bool CanFit(PageDocument page, TextObject t)
+    {
+        var r = page.Regions.FirstOrDefault(r => r.TextId == t.Id);
+        return !string.IsNullOrWhiteSpace(t.Text) && r?.Kind != TextRegionKind.BackgroundText &&
+            !TranslationBasis.Changed(page, t, r?.Source ?? t.Source) &&
+            (r == null || !page.Evidence.Read.TryGetValue(r.Id, out var geometry) || geometry == Geometry(r)) &&
+            (!page.Evidence.Fit.TryGetValue(t.Id, out var fit) ||
+                !fit.Manual && fit.Content != TranslationBasis.Stamp(t.Text) && fit.Layout == FitBasis(page, t, false).Layout);
     }
 
     internal static WorkState FitState(PageDocument page, TextObject t)
