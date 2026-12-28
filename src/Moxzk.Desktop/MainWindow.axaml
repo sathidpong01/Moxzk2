@@ -844,6 +844,7 @@
                                   <NumericUpDown Grid.Column="1" Name="AngleInput" Minimum="-180" Maximum="180" Increment="1" FormatString="0.##" AutomationProperties.Name="มุมข้อความเป็นองศา" />
                                 </Grid>
                                 <Slider Name="AngleSlider" Minimum="-180" Maximum="180" SmallChange="1" LargeChange="15" AutomationProperties.Name="หมุนข้อความตามเข็มนาฬิกา" />
+                                <Button Name="DetectedAngleButton" Content="ใช้มุมที่ตรวจพบ" IsVisible="False" Click="DetectedAngleClicked" />
                                 <Button Name="HorizontalText" Content="คืนแนวนอน" Click="ResetAngleClicked" />
                               </StackPanel>
                             </StackPanel>

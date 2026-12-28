@@ -36,7 +36,7 @@ public sealed partial class McpWorkspaceBridge
     }
 
     private static SourceRegion Resize(SourceRegion r, double x, double y, double w, double h) =>
-        r with { X = x, Y = y, Width = w, Height = h, TextShape = null,
+        r with { X = x, Y = y, Width = w, Height = h, TextShape = null, LineAngle = null,
             Balloon = r.Balloon?.Contains(x, y, x + w, y + h) == true ? r.Balloon : null };
 
     private async Task<McpWireResponse> ApplyVisualReviewAsync(JsonElement? args, CancellationToken token)

@@ -151,8 +151,8 @@ public static class ProjectFile
                 p.Paint is { IsDefault: true } || (manifest.Version >= 10) != (p.Paint is not null)) ||
             archive.Entries.Count != manifest.Pages.Length + 1L + manifest.Pages.Sum(p => (long)(p.Patches?.Length ?? 0) + (p.Paint?.Length ?? 0)))
             throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
-        if (manifest.Version < 15 && manifest.Pages.Any(p => p.TranslationSources != null || p.Evidence != null || !p.Texts.IsDefault && p.Texts.Any(t => t?.Angle != null)) ||
-            manifest.Version == 15 && !manifest.Pages.Any(p => p.TranslationSources is { IsEmpty: false } || p.Evidence != null || !p.Texts.IsDefault && p.Texts.Any(t => t?.Angle != null)))
+        if (manifest.Version < 15 && manifest.Pages.Any(p => p.TranslationSources != null || p.Evidence != null || !p.Texts.IsDefault && p.Texts.Any(t => t?.Angle != null) || p.Regions?.Any(r => r?.LineAngle != null) == true) ||
+            manifest.Version == 15 && !manifest.Pages.Any(p => p.TranslationSources is { IsEmpty: false } || p.Evidence != null || !p.Texts.IsDefault && p.Texts.Any(t => t?.Angle != null) || p.Regions?.Any(r => r?.LineAngle != null) == true))
             throw new InvalidDataException("ข้อมูลต้นฉบับที่ใช้แปลไม่ตรงกับเวอร์ชันโปรเจกต์");
         var result = ImmutableArray.CreateBuilder<PageDocument>(manifest.Pages.Length);
         long total = 0;
@@ -310,6 +310,7 @@ public static class ProjectFile
                     region.X >= 0 && region.Y >= 0 && region.Width >= 1 && region.Height >= 1 &&
                     region.X + region.Width <= page.PixelWidth + .001 && region.Y + region.Height <= page.PixelHeight + .001 &&
                     Enum.IsDefined(region.Kind) && (region.Balloon is null || region.Balloon.IsInside(page)) &&
+                    (region.LineAngle is null || region.Kind == TextRegionKind.FreeText && region.LineAngle is >= -45 and <= 45) &&
                     (region.TextShape is null || (region.Kind.IsOutsideBalloon() && region.TextShape.IsInside(region))) &&
                     (region.TextId is not { } textId || (links.Add(textId) && page.Texts.Any(t => t.Id == textId && t.Source == ""))),
                     "ข้อมูลกรอบต้นฉบับหรือการเชื่อมข้อความไม่ถูกต้อง");

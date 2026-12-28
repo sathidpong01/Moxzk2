@@ -16,7 +16,8 @@ public sealed record DetectedRegion(double X, double Y, double Width, double Hei
     public BalloonBounds? Balloon { get; init; }
     public TextRegionKind Kind { get; init; }
     public TextQuadrilateral? TextShape { get; init; }
-    internal SourceRegion ToSourceRegion() => new(Guid.NewGuid(), X, Y, Width, Height) { Balloon = Balloon, Kind = Kind, TextShape = TextShape };
+    public double? LineAngle { get; init; }
+    internal SourceRegion ToSourceRegion() => new(Guid.NewGuid(), X, Y, Width, Height) { Balloon = Balloon, Kind = Kind, TextShape = TextShape, LineAngle = LineAngle };
 }
 
 public static class LocalDetection
@@ -178,6 +179,15 @@ public static class LocalDetection
             for (var i = 0; i < initialCount; i++)
                 if (CoversOrOverlaps(candidate, kept[i].X, kept[i].Y, kept[i].Width, kept[i].Height))
                     overlapCounts[i]++;
+        }
+        for (int i = 0; i < initialCount; i++)
+        {
+            var box = kept[i];
+            if (overlapCounts[i] < 2 || box.Kind != TextRegionKind.FreeText || box.TextShape != null || box.Balloon != null) continue;
+            var lines = eligible.Where(c => c.TextShape != null && CoversOrOverlaps(c, box.X, box.Y, box.Width, box.Height))
+                .Select(c => c.TextShape!).ToArray();
+            if (lines.Length == overlapCounts[i] && LineAngle.Estimate(lines) is { } angle)
+                kept[i] = box with { LineAngle = angle };
         }
         foreach (var candidate in eligible)
         {

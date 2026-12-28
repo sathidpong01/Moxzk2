@@ -40,7 +40,7 @@ public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Art
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts)
 {
     public PageEvidence Evidence { get; init; } = PageEvidence.Empty;
-    [JsonIgnore] public bool HasEvidence => Evidence.HasData || !TranslationSources.IsEmpty || Texts.Any(t => t.Angle.HasValue);
+    [JsonIgnore] public bool HasEvidence => Evidence.HasData || !TranslationSources.IsEmpty || Texts.Any(t => t.Angle.HasValue) || Regions.Any(r => r.LineAngle.HasValue);
     public ImmutableDictionary<Guid, string> TranslationSources { get; init; } = ImmutableDictionary<Guid, string>.Empty;
     public ImmutableArray<SourceRegion> Regions { get; init; } = [];
     public ImmutableArray<CleanPatch> Patches { get; init; } = [];
@@ -77,6 +77,8 @@ public sealed record SourceRegion(Guid Id, double X, double Y, double Width, dou
     public TextRegionKind Kind { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TextQuadrilateral? TextShape { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LineAngle { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SpeechAnnotation? Speech { get; init; }
 }
@@ -286,9 +288,9 @@ public sealed partial class EditorDocument
         if (region.TextId != previous.TextId) throw new ArgumentException("Change lettering through document commands.", nameof(region));
         if (region.Balloon is { } balloon && !balloon.Contains(region.X, region.Y, region.X + region.Width, region.Y + region.Height))
             region = region with { Balloon = null };
-        if (region.TextShape is not null && (region.X != previous.X || region.Y != previous.Y ||
+        if ((region.TextShape is not null || region.LineAngle.HasValue) && (region.X != previous.X || region.Y != previous.Y ||
             region.Width != previous.Width || region.Height != previous.Height))
-            region = region with { TextShape = null };
+            region = region with { TextShape = null, LineAngle = null };
         ReplacePage(page with { Regions = page.Regions.Replace(previous, region) }, EditKind.EditRegion);
     }
 
@@ -301,6 +303,7 @@ public sealed partial class EditorDocument
         var updated = region with
         {
             Kind = kind,
+            LineAngle = kind == TextRegionKind.FreeText ? region.LineAngle : null,
             TextShape = kind.IsOutsideBalloon() ? region.TextShape : null
         };
         EndEdit();

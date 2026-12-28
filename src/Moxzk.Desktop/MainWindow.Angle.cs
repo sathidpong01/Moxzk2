@@ -34,6 +34,9 @@ public sealed partial class MainWindow
     {
         if (_angleStart != null && _angleStart != text) CancelAnglePreview();
         if (_angleStart != null) return;
+        var suggestion = Detection.LineAngle.Suggest(Document.SourceOfSelection);
+        DetectedAngleButton.IsVisible = suggestion != null;
+        DetectedAngleButton.Content = $"ใช้มุมที่ตรวจพบ {suggestion:0.#}°";
         _syncAngle = true;
         AngleInput.Value = (decimal)(text?.Angle ?? 0);
         AngleSlider.Value = text?.Angle ?? 0;
@@ -64,6 +67,20 @@ public sealed partial class MainWindow
         Canvas.AnglePreview = null;
         Canvas.InvalidateVisual();
         SyncAngle(Document.SelectedText);
+    }
+
+    private void DetectedAngleClicked(object? sender, RoutedEventArgs e)
+    {
+        Document.EndEdit();
+        if (Document.SelectedText is not { } text || Document.SelectedPage is not { } page ||
+            Detection.LineAngle.Suggest(Document.SourceOfSelection) is not { } angle) return;
+        var candidate = text with { Angle = angle };
+        if (TextFitting.FontSizeToFit(page, candidate) is not { } size)
+        {
+            StatusText.Text = "มุมนี้ทำให้ข้อความล้น · ขยายกรอบหรือย้ายให้ห่างจากขอบหน้า";
+            return;
+        }
+        Document.UpdateText(candidate with { FontSize = size });
     }
 
     private void ResetAngleClicked(object? sender, RoutedEventArgs e)
