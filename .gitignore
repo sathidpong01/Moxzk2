@@ -5,6 +5,7 @@
 *.user
 *.suo
 artifacts/
+/graphify-out/
 .env
 .env.*
 !.env.example

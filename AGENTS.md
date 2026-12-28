@@ -26,6 +26,7 @@ Use `main` for active Moxzk development. The archived Python/PySide application 
 
 ## Implementation and skills
 
+- Skip the Graphify skill, MCP server and CLI for Moxzk2, even when an existing `graphify-out/` directory is present.
 - Use the versions pinned in [Directory.Build.props](Directory.Build.props) and [global.json](global.json). Verify community examples against the installed Avalonia 12 packages and official APIs. Use the [Avalonia version guide](.agents/skills/avalonia/avalonia-versions/SKILL.md) for older examples.
 - Prefer Avalonia controls, templates, styles and .NET APIs. Add libraries or custom rendering for demonstrated gaps. Keep document data independent of controls, input and focus in the UI layer, and processing off the UI thread. Apply results only to their originating page/item and revision, honoring cancellation.
 - Preserve reliable Avalonia project saves and supported `.moxzk` data. Python `.mxpr` and settings migration is outside scope. Keep the legacy implementation in Git history and the separate Python worktree.
