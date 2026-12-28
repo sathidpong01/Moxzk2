@@ -12,6 +12,8 @@
   <StreamGeometry x:Key="IconMinus">M0 0 M5 12h14</StreamGeometry>
   <StreamGeometry x:Key="IconDetect">M0 0 M3 7V5a2 2 0 0 1 2-2h2 M0 0 M17 3h2a2 2 0 0 1 2 2v2 M0 0 M21 17v2a2 2 0 0 1-2 2h-2 M0 0 M7 21H5a2 2 0 0 1-2-2v-2</StreamGeometry>
   <StreamGeometry x:Key="IconOcr">M0 0 M3 7V5a2 2 0 0 1 2-2h2 M0 0 M17 3h2a2 2 0 0 1 2 2v2 M0 0 M21 17v2a2 2 0 0 1-2 2h-2 M0 0 M7 21H5a2 2 0 0 1-2-2v-2 M0 0 M7 8h8 M0 0 M7 12h10 M0 0 M7 16h6</StreamGeometry>
+  <StreamGeometry x:Key="IconKeepTranslation">M3 4h14v8 M3 4v12h4v4l4-4 M6 8h8 M6 12h4 M13 17l3 3 6-7</StreamGeometry>
+  <StreamGeometry x:Key="IconRotateText">M4 10a8 8 0 1 1 2 8 M4 4v6h6 M10 12l6-3 M13 10.5l3 6</StreamGeometry>
   <StreamGeometry x:Key="IconTranslate">M0 0 m5 8 6 6 M0 0 m4 14 6-6 2-3 M0 0 M2 5h12 M0 0 M7 2h1 M0 0 m22 22-5-10-5 10 M0 0 M14 18h6</StreamGeometry>
   <StreamGeometry x:Key="IconClean">M0 0 M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21 M0 0 m5.082 11.09 8.828 8.828</StreamGeometry>
   <StreamGeometry x:Key="IconPaintBrush">M5 3h14v7H5z M5 10v3a2 2 0 0 0 2 2h3v5a2 2 0 0 0 4 0v-5h3a2 2 0 0 0 2-2v-3 M9 3v4 M14 3v3</StreamGeometry>
