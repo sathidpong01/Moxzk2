@@ -191,7 +191,17 @@ internal static class StoryChecks
                 Reject(() => UiPump.Wait(window.OpenProjectFromAsync(invalid)));
                 Check(doc.Story == newer && !doc.IsDirty, "Malformed project replaced current context.");
             }
-            var legacy = Variant(path, directory, "v3", root => { root["version"] = 3; root.AsObject().Remove("story"); });
+            var legacy = Variant(path, directory, "v3", root =>
+            {
+                root["version"] = 3;
+                root.AsObject().Remove("story");
+                foreach (var page in root["pages"]!.AsArray())
+                {
+                    page!.AsObject().Remove("translationSources");
+                    page.AsObject().Remove("evidence");
+                    page.AsObject().Remove("paint");
+                }
+            });
             var oldProject = UiPump.Wait(ProjectFile.LoadAsync(legacy));
             Check(oldProject.Story.IsEmpty && oldProject.Pages[0].Texts.SequenceEqual(stored.Pages[0].Texts), "Old project migration lost content or inherited context.");
             UiPump.Wait(window.OpenProjectFromAsync(legacy)); Click(window, "StoryTab");

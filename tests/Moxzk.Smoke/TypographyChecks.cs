@@ -132,6 +132,9 @@ internal static class TypographyChecks
                         if (version < 5) root.AsObject().Remove("story");
                         foreach (var page in root["pages"]!.AsArray())
                         {
+                            page!.AsObject().Remove("translationSources");
+                            page.AsObject().Remove("evidence");
+                            page.AsObject().Remove("paint");
                             if (version < 2) page!.AsObject().Remove("regions");
                             if (version < 3) page!.AsObject().Remove("patches");
                             foreach (var text in page!["texts"]!.AsArray())
