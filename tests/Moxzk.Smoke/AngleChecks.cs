@@ -8,6 +8,8 @@ using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Mcp;
+using System.Text.Json;
 using Moxzk.Desktop.Persistence;
 using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
@@ -52,6 +54,14 @@ internal static class AngleChecks
             LineAngle.Suggest(r with { TextShape=new(new(606,1706),new(758,1706),new(758,1810),new(606,1810)) }) == null &&
             LineAngle.Suggest(r with { Kind=TextRegionKind.Balloon }) == null, "Unexpected suggestion");
         var page = imported.Document with { Regions = [r] };
+        var thai = new TextObject(Guid.Empty, r.X, r.Y, r.Width, r.Height, Text: "ทดสอบ", FontSize: 26);
+        var auto = AutomaticLettering.InitialAngle(page, r, thai);
+        Check(auto.Angle == -3.2 && !TextFitting.Overflows(page, auto), "New Thai lettering slope");
+        Check(AutomaticLettering.InitialAngle(page, r, thai with { Angle = 0 }).Angle == 0 &&
+            AutomaticLettering.InitialAngle(page, r with { TextId = Guid.NewGuid() }, thai) == thai &&
+            AutomaticLettering.InitialAngle(page, r, thai with { Width = 1 }).Angle == null &&
+            AutomaticLettering.InitialAngle(page with { Regions = [r, r with { Id = Guid.NewGuid() }] }, r, thai) == thai,
+            "Manual angle, existing lettering, overflow or neighbor changed");
         using var http = new HttpClient();
         var window = new MainWindow(new TranslationSettingsStore(Path.Combine(folder, "settings")),
             new GoogleApiClient(http), Path.Combine(folder, "recovery")) { Width=1440, Height=900 };
@@ -59,6 +69,21 @@ internal static class AngleChecks
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
         var doc = window.Document;
         var canvas = window.FindControl<PageCanvas>("Canvas")!;
+        var bridge = new McpWorkspaceBridge(window);
+        var documentId = doc.DocumentId;
+        var pageId = page.Id;
+        var packet = UiPump.Wait(bridge.HandleAsync(new("get_page_translation_packet",
+            JsonSerializer.SerializeToElement(new { documentId, pageId }))));
+        Check(packet.Ok, packet.Error ?? "MCP packet");
+        var sourceStamp = JsonSerializer.Deserialize<JsonElement>(packet.Content!.Single(c => c.Type == "text").Text!)
+            .GetProperty("sourceStamp").GetString();
+        var applied = UiPump.Wait(bridge.HandleAsync(new("apply_page_translation",
+            JsonSerializer.SerializeToElement(new { documentId, pageId, sourceStamp,
+                translations = new[] { new { id = r.Id, text = "ทดสอบ" } } }))));
+        Check(applied.Ok, applied.Error ?? "MCP application");
+        Check(doc.SelectedPage!.Texts.Single().Angle == -3.2, "MCP initial angle");
+        doc.Undo();
+        Check(doc.SelectedPage!.Texts.IsEmpty, "Undo initial angle with translation");
         doc.SelectRegion(r.Id);
         Check(doc.TryApplyTranslation(doc.CaptureTranslationTarget()!, "ผู้รู้\nอยู่ที่นี่"), "Translation");
         var text = doc.SelectedText! with { Y=1050, FontSize=28, Underline=true, OutlineWidth=3 };

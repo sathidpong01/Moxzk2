@@ -80,15 +80,19 @@ public static class TextFitting
         return Overflows(text, layout);
     }
 
+    internal static Rect PageInkBounds(TextObject text, TextLayout layout)
+    {
+        var offset = DrawingOffset(text, layout) + new Vector(text.X, text.Y);
+        return InkBounds(layout).Translate(offset).Inflate(text.OutlineWidth).TransformToAABB(text.Rotation());
+    }
+
     internal static bool Overflows(PageDocument page, TextObject text, TextLayout layout, BalloonSafeArea? safe = null)
     {
         if (Overflows(text, layout)) return true;
         if (text.Angle.GetValueOrDefault() == 0 || string.IsNullOrWhiteSpace(text.Text)) return false;
         var region = page.Regions.FirstOrDefault(r => r.TextId == text.Id);
-        var offset = DrawingOffset(text, layout) + new Vector(text.X, text.Y);
-        var rotation = text.Rotation();
         // Include overhangs, tone marks and underline before transforming into page coordinates.
-        var ink = InkBounds(layout).Translate(offset).Inflate(text.OutlineWidth).TransformToAABB(rotation);
+        var ink = PageInkBounds(text, layout);
         if (ink.Left < 0 || ink.Top < 0 || ink.Right > page.PixelWidth || ink.Bottom > page.PixelHeight) return true;
         if (region?.Balloon is { } box && !box.Contains(ink.Left, ink.Top, ink.Right, ink.Bottom)) return true;
         if (safe == null) return false;

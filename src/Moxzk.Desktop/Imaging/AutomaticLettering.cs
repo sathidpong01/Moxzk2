@@ -7,6 +7,26 @@ internal static class AutomaticLettering
 {
     private const uint Black = 0xFF000000, White = 0xFFFFFFFF;
 
+    // Apply only to a new Thai line with an unambiguous, shallow baseline.
+    // More extreme angles and multi-line estimates remain manual suggestions.
+    internal static TextObject InitialAngle(PageDocument page, SourceRegion region, TextObject text)
+    {
+        if (region.TextId != null || text.Angle.HasValue || region.Width < 2 * region.Height ||
+            region.TextShape is not { } line || !line.IsInside(region) ||
+            Detection.LineAngle.Suggest(region) is not { } angle || Math.Abs(angle) > 10 ||
+            !text.Text.Any(c => c is >= 'ก' and <= '๛')) return text;
+        static double Slope(TextPoint a, TextPoint b) => Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI;
+        if (Math.Abs(Slope(line.A, line.B) - Slope(line.D, line.C)) > 1) return text;
+        var candidate = text with { Angle = angle };
+        using var layout = PageDrawing.CreateTextLayout(candidate);
+        if (TextFitting.Overflows(page, candidate, layout)) return text;
+        var bounds = TextFitting.PageInkBounds(candidate, layout);
+        if (page.Regions.Any(r => r.Id != region.Id && bounds.Intersects(new(r.X, r.Y, r.Width, r.Height))) ||
+            page.Texts.Any(t => bounds.Intersects(new Avalonia.Rect(t.X, t.Y, t.Width, t.Height).TransformToAABB(t.Rotation()))))
+            return text;
+        return candidate;
+    }
+
     internal static Task<Dictionary<Guid, LetteringAppearance>> PrepareAsync(PageDocument page,
         IReadOnlyList<TranslatedFrame> translations, CancellationToken token,
         string fontFamily = TextObject.DefaultFontFamily, string[]? protectedWords = null, bool autoSize = true,

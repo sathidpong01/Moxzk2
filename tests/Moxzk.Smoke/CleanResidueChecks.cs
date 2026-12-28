@@ -1,3 +1,4 @@
+using Moxzk.Desktop.Detection;
 using System.Text.Json;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
@@ -9,6 +10,32 @@ namespace Moxzk.Smoke;
 
 internal static class CleanResidueChecks
 {
+    internal static void Japanese(string folder)
+    {
+        Controls();
+        Directory.CreateDirectory(folder);
+        var errors = new List<string>();
+        foreach (var (n, index) in new[] { (49,1), (49,5), (32,10), (52,8), (53,6), (54,5), (2,1), (50,5) })
+        {
+            string id = $"{n}-{index}", name = $"{n:00}_{n}.webp";
+            using var input = File.OpenRead(Path.Combine("tests/fixtures/Image Japan", name));
+            using var imported = UiPump.Wait(ImageImport.ReadAsync(name, input));
+            var detected = UiPump.Wait(LocalDetection.DetectAsync(imported.Document));
+            var page = imported.Document with { Regions = [.. detected.Select(b => b.ToSourceRegion())] };
+            var r = page.Regions[index - 1];
+            var area = UiPump.Wait(LocalClean.PrepareAsync(page, r));
+            var (mask, outline) = UiPump.Wait(CleanMaskSuggestion.ForPageAsync(page, area, r, default, false));
+            var result = UiPump.Wait(LocalClean.CleanRegionAutoAsync(page, r)).Single();
+            File.WriteAllBytes(Path.Combine(folder, id + "-before.png"), area.Image);
+            File.WriteAllBytes(Path.Combine(folder, id + "-after.png"), result.Preview);
+            File.WriteAllBytes(Path.Combine(folder, id + ".mask"), mask);
+            Console.WriteLine($"{id} {r.X-area.X},{r.Y-area.Y} {r.Width}x{r.Height} outline={outline} residue={result.Residue}");
+            if (result.Residue != (n is not (2 or 50))) errors.Add(id);
+        }
+        if (errors.Count > 0) throw new Exception("Unexpected residue classification: " + string.Join(", ", errors));
+        Console.WriteLine("PASS Japanese residue, six positives and two clean controls.");
+    }
+
     internal static void Run(string folder)
     {
         Controls();
@@ -53,7 +80,7 @@ internal static class CleanResidueChecks
             else
             {
                 missed++;
-                if (id != "49-1") throw new Exception("Unexpected miss " + id);
+                throw new Exception("Unexpected miss " + id);
             }
         }
         if ((empty, crossing, neighbor) != (2, 23, 4) || controls != 2 || hits + missed != 6)
@@ -75,6 +102,21 @@ internal static class CleanResidueChecks
         for (int i = 0; i < 160; i++) canvas.DrawRect(i, i, 4, 4, white);
         var mask = Enumerable.Repeat((byte)255, 160 * 160).ToArray();
         if (CleanResidue.Remains(area, r, mask, image, image, default)) throw new Exception("Panel or tone flagged");
+        var free = r with { Kind = TextRegionKind.FreeText };
+        var partial = new byte[mask.Length];
+        for (var y = 55; y < 75; y++) Array.Fill(partial, (byte)255, y * 160 + 60, 10);
+        canvas.Clear(SKColors.Gray);
+        canvas.DrawRect(72, 42, 11, 50, white);
+        using var black = new SKPaint { Color = SKColors.Black };
+        canvas.DrawRect(75, 45, 5, 44, black);
+        if (!CleanResidue.Remains(area, free, partial, image, image, default) ||
+            CleanResidue.Remains(area, r, partial, image, image, default) ||
+            CleanResidue.Remains(area, free, new byte[mask.Length], image, image, default))
+            throw new Exception("Partial outline or empty mask scope");
+        canvas.Clear(SKColors.Gray);
+        canvas.DrawRect(75, 45, 5, 44, black);
+        if (CleanResidue.Remains(area, free, partial, image, image, default))
+            throw new Exception("Unoutlined artwork beside mask");
         canvas.Clear(SKColors.Black);
         canvas.DrawRect(45, 45, 5, 44, white);
         canvas.DrawRect(45, 84, 40, 5, white);

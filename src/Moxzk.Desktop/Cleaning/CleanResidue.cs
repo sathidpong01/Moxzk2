@@ -33,12 +33,17 @@ internal static class CleanResidue
         var seen = new bool[w * h];
         var queue = new Queue<int>();
         int evidence = 0;
+        int minX = right, maxX = left, minY = bottom, maxY = top;
         for (int y = top; y < bottom; y++)
         for (int x = left; x < right; x++)
         {
             int seed = y * w + x;
             var ink = original[seed];
-            if (ink == 0 || seen[seed] || expected[seed] == 0 || !Owned(x, y)) continue;
+            if (x == left) token.ThrowIfCancellationRequested();
+            if (expected[seed] == 0 || !Owned(x, y)) continue;
+            minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+            minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+            if (ink == 0 || seen[seed]) continue;
             int x0 = x, x1 = x, y0 = y, y1 = y, supported = 0, retained = 0, fringe = 0, size = 0;
             seen[seed] = true;
             queue.Enqueue(seed);
@@ -77,15 +82,40 @@ internal static class CleanResidue
             evidence += retained;
             if (evidence >= 60) return true;
         }
+        // A tiny mask can remove only one stroke. Check adjacent ink for a surviving
+        // white outline on BOTH sides. This is review evidence only, never a larger mask.
+        if (!checkFringe) return false;
+        const int reach = 12;
+        if (maxX <= minX || maxY <= minY ||
+            (maxX - minX + 1) * (maxY - minY + 1) * 4 > (right - left) * (bottom - top)) return false;
+        int outlined = 0;
+        for (int y = Math.Max(top, minY - reach); y < Math.Min(bottom, maxY + reach + 1); y++)
+        {
+            token.ThrowIfCancellationRequested();
+            for (int x = Math.Max(left, minX - reach); x < Math.Min(right, maxX + reach + 1); x++)
+            {
+                int i = y * w + x;
+                if (!Owned(x, y) || expected[i] != 0 || original[i] != 1 || clean[i] != 1) continue;
+                if (!(WhiteRim(i, 1, right - x, false) && WhiteRim(i, -1, x - left + 1, false) ||
+                      WhiteRim(i, w, bottom - y, false) && WhiteRim(i, -w, y - top + 1, false))) continue;
+                for (int row = Math.Max(minY, y - reach); row <= Math.Min(maxY, y + reach); row++)
+                {
+                    int start = Math.Max(minX, x - reach), end = Math.Min(maxX, x + reach);
+                    if (!expected.AsSpan(row * w + start, end - start + 1).Contains((byte)255)) continue;
+                    if (++outlined >= 8) return true;
+                    break;
+                }
+            }
+        }
         return false;
 
-        bool WhiteRim(int i, int step, int available)
+        bool WhiteRim(int i, int step, int available, bool masked = true)
         {
             int white = 0;
             for (int n = 1; n < Math.Min(available, 15); n++)
             {
                 i += step;
-                if (expected[i] == 0 || !Owned(i % w, i / w)) break;
+                if ((masked && expected[i] == 0) || !Owned(i % w, i / w)) break;
                 if (rim![i] == 2) white++;
                 else if (white >= 2 && rim[i] == 4) return true;
                 else if (white == 0 && n >= 6) break;

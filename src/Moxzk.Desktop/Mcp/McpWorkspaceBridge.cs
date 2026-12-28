@@ -1070,6 +1070,8 @@ public sealed partial class McpWorkspaceBridge
                     else if (appearance?.AutomaticSize is null)
                         placed = McpLettering.Place(capture.Page, region, lettering,
                             region.Kind.IsOutsideBalloon() ? output.Kind ?? region.Kind : region.Kind, words, token, appearance?.Frame);
+                    if (autoFit && output.Kind != TextRegionKind.BackgroundText)
+                        placed = AutomaticLettering.InitialAngle(capture.Page, region, placed);
                     list.Add(new(frame.Target, placed.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });
                 }
                 else if (existing is not null)

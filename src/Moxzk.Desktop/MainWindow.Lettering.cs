@@ -108,6 +108,8 @@ public sealed partial class MainWindow
                 {
                     size = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize;
                     lettering = lettering with { FontSize = size.Value };
+                    if (output.Kind != TextRegionKind.BackgroundText)
+                        lettering = AutomaticLettering.InitialAngle(page, region, lettering);
                 }
             }
             else if (existing is not null) lettering = existing with { Text = output.Text };
@@ -115,7 +117,7 @@ public sealed partial class MainWindow
             using var layout = PageDrawing.CreateTextLayout(lettering);
             var overflow = TextFitting.Overflows(page, lettering, layout);
             overflows |= overflow;
-            TextObject? placed = null;
+            TextObject? placed = existing is null && lettering.Angle.HasValue ? lettering : null;
             if (!overflow && appearance is { Frame: not null, AutomaticSize: null })
                 placed = TextFitting.CenterInSafeFrame(lettering, layout);
             prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using SkiaSharp;
@@ -11,7 +12,7 @@ namespace Moxzk.Smoke;
 internal static class BalloonStudy
 {
     // One scope per immutable crop, tied to a single page, region, scale and revision.
-    private sealed class Scope(SKBitmap source, bool enabled, int limit = 16 * 1024 * 1024)
+    private sealed class Scope(SKBitmap source, bool enabled, int limit = 16 * 1024 * 1024, Action? afterScan = null)
     {
         private readonly Dictionary<SKRectI, (SKRectI Bounds, int[] Pixels)[]> _entries = [];
         internal int Calls, Hits, Bytes;
@@ -28,6 +29,8 @@ internal static class BalloonStudy
                     mask == null ? 0 : c.Pixels.Count(i => mask[(rect.Top + i / rect.Width) * image.Width + rect.Left + i % rect.Width] != 0))).ToList();
             }
             var result = ScanComponents(image, mask, rect, token);
+            afterScan?.Invoke();
+            token.ThrowIfCancellationRequested();
             int bytes = 128 + result.Sum(c => 64 + c.Pixels.Count * 4);
             if (Bytes + bytes <= limit)
             {
@@ -40,11 +43,18 @@ internal static class BalloonStudy
 
     internal static void Run(string folder)
     {
+        Measure(folder, "tests/fixtures/Image Japan/32_32.webp", 2);
+        Measure(Path.Combine(folder, "ja17"), "tests/fixtures/Image Japan/17_17.webp", 0);
+        Measure(Path.Combine(folder, "en1"), HardTestFixtures.Page(1), 3);
+    }
+
+    private static void Measure(string folder, string file, int index)
+    {
         Directory.CreateDirectory(folder);
-        using var input = File.OpenRead("tests/fixtures/Image Japan/32_32.webp");
-        using var imported = UiPump.Wait(ImageImport.ReadAsync("32_32.webp", input));
-        var region = new SourceRegion(Guid.NewGuid(), 947, 211, 96, 122, "こんにちは")
-            { Kind = TextRegionKind.Balloon, Balloon = new(914, 182, 161, 173) };
+        using var input = File.OpenRead(file);
+        using var imported = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), input));
+        var region = UiPump.Wait(LocalDetection.DetectAsync(imported.Document))[index].ToSourceRegion() with { Source = "こんにちは" };
+        if (region.Kind != TextRegionKind.Balloon) throw new Exception("Expected balloon " + file);
         var page = imported.Document with { Regions = [region] };
         var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
         using var source = SkiaBuffers.DecodeBitmap(area.Image)!;
@@ -59,6 +69,27 @@ internal static class BalloonStudy
         if (probe.Hits != 0 || small.Bytes != 0) throw new Exception("Leaked geometry");
         try { probe.Read(source, null, rect, new(true)); throw new Exception("Ignored cancellation"); }
         catch (OperationCanceledException) { }
+        // Simulate closing one page before publication while a separate page finishes.
+        using var closed = new CancellationTokenSource();
+        using var scanned = new ManualResetEventSlim();
+        var closing = new Scope(source, true, afterScan: () =>
+        {
+            scanned.Set();
+            if (!closed.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+        });
+        var pending = Task.Run(() => closing.Read(source, null, rect, closed.Token), closed.Token);
+        try
+        {
+            if (!scanned.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            var independent = new Scope(other, true);
+            independent.Read(other, null, rect, default);
+            independent.Read(other, null, rect, default);
+            if (independent.Hits != 1) throw new Exception("Other page interrupted");
+        }
+        finally { closed.Cancel(); }
+        try { pending.GetAwaiter().GetResult(); throw new Exception("Published after close"); }
+        catch (OperationCanceledException) when (pending.IsCanceled) { }
+        if (closing.Bytes != 0) throw new Exception("Cached cancelled scan");
         using var log = new StreamWriter(Path.Combine(folder, "balloon.csv")) { AutoFlush = true };
         log.WriteLine("round,enabled,backend,maskMs,cleanMs,fitMs,reviewMs,maskCalls,cleanCalls,fitCalls,reviewCalls,hits,bytes,workingSet,output");
         string? baseline = null;

@@ -187,10 +187,12 @@ if (args is ["--detection", var detectionArtifacts])
     return;
 }
 if (args is ["--mcp-japan", var japanMcpFolder]) { McpJapanChecks.Run(Path.GetFullPath(japanMcpFolder)); return; }
+if (args is ["--angle-study", var angleFolder]) { AngleStudy.Run(Path.GetFullPath(angleFolder)); return; }
 if (args is ["--angles", var angles]) { AngleChecks.Run(Path.GetFullPath(angles)); return; }
 if (args is ["--balloon-study", var balloonStudy]) { BalloonStudy.Run(Path.GetFullPath(balloonStudy)); return; }
 if (args is ["--source-change", var changes]) { SourceChangeChecks.Run(Path.GetFullPath(changes)); return; }
 if (args is ["--residue-ui", var residueUi]) { CleanMaskChecks.JapaneseResidue(Path.GetFullPath(residueUi)); return; }
+if (args is ["--residue-japan", var residueFolder]) { CleanResidueChecks.Japanese(Path.GetFullPath(residueFolder)); return; }
 if (args is ["--residue", var study]) { CleanResidueChecks.Run(study); return; }
 if (args is ["--outline-ui", var uiFolder]) { CleanMaskChecks.JapaneseOutline(Path.GetFullPath(uiFolder)); return; }
 if (args is ["--outline-study", _] or ["--outline-study", _, "english"])
