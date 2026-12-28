@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         public Placement? Normal { get; set; }
         public bool Typography { get; set; } = true;
         public bool Paint { get; set; } = true;
+        public bool BrushOnRight { get; set; }
         public int Category { get; set; }
         public List<Reading> Projects { get; set; } = [];
     }
@@ -76,6 +77,7 @@ public sealed partial class MainWindow
         if (!_workspace.Inspector) SetInspectorDocked(false);
         TypographySection.IsChecked = _workspace.Typography;
         PaintSection.IsChecked = _workspace.Paint;
+        PositionBrushPanel();
         RefreshSections();
         RestoreInspectorTab();
     }

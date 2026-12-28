@@ -676,6 +676,65 @@
                   </WrapPanel>
                 </Border>
               </Canvas>
+              <Border Name="BrushPanel" Classes="panel" IsVisible="False" VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                      Margin="10,10,10,62" Padding="4" BoxShadow="{DynamicResource WorkspacePopoverShadow}">
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ToggleButton Name="BrushOptions" Click="BrushOptionsClicked" Padding="7,3"
+                                  ToolTip.Tip="ปรับแปรงบนภาพ" AutomationProperties.Name="ปรับแปรงบนภาพ">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:EditorIcon Name="BrushModeIcon" Width="16" Height="16" />
+                        <TextBlock Name="BrushSummary" VerticalAlignment="Center" />
+                        <ui:EditorIcon Name="BrushChevron" Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
+                      </StackPanel>
+                    </ToggleButton>
+                    <Button Grid.Column="2" Name="MoveBrushPanel" Classes="icon" Click="MoveBrushPanelClicked"
+                            IsVisible="{Binding #BrushOptions.IsChecked}" ToolTip.Tip="ย้ายแผงไปอีกฝั่ง" AutomationProperties.Name="ย้ายแผงแปรงไปอีกฝั่ง">
+                      <ui:EditorIcon Name="MoveBrushIcon" Data="{StaticResource IconArrowRight}" />
+                    </Button>
+                  </Grid>
+                  <StackPanel Width="256" Margin="6,0,6,6" Spacing="6" IsVisible="{Binding #BrushOptions.IsChecked}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <ToggleButton Classes="icon" Tag="Brush" Click="PaintToolClicked" IsChecked="{Binding #PaintBrushButton.IsChecked, Mode=OneWay}"
+                                    ToolTip.Tip="แปรงทาสี · B" AutomationProperties.Name="แปรงทาสี">
+                        <ui:EditorIcon Data="{StaticResource IconPaintBrush}" />
+                      </ToggleButton>
+                      <ToggleButton Classes="icon" Tag="Eraser" Click="PaintToolClicked" IsChecked="{Binding #PaintEraserButton.IsChecked, Mode=OneWay}"
+                                    ToolTip.Tip="ยางลบสีที่ทา · E" AutomationProperties.Name="ยางลบสีที่ทา">
+                        <ui:EditorIcon Data="{StaticResource IconClean}" />
+                      </ToggleButton>
+                      <ToggleButton Name="QuickRestore" Classes="icon" Tag="Restore" Click="PaintToolClicked"
+                                    IsEnabled="{Binding #RestoreCleanButton.IsEnabled}" IsChecked="{Binding #RestoreCleanButton.IsChecked, Mode=OneWay}"
+                                    ToolTip.Tip="คืนภาพจาก Clean" AutomationProperties.Name="คืนภาพจาก Clean">
+                        <ui:EditorIcon Data="{StaticResource IconRestoreClean}" />
+                      </ToggleButton>
+                      <CheckBox Name="QuickAllLayers" Content="คืนทุกชั้น Clean" IsVisible="{Binding #RestoreAllLayers.IsVisible}"
+                                IsChecked="{Binding #RestoreAllLayers.IsChecked, Mode=TwoWay}" Click="RestoreCleanClicked" />
+                    </StackPanel>
+                    <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Width="60" Text="ขนาด" Classes="meta" VerticalAlignment="Center" />
+                      <Slider Grid.Column="1" Name="QuickSizeSlider" Minimum="1" Maximum="512" Value="{Binding #PaintSizeSlider.Value, Mode=TwoWay}"
+                              SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="เลื่อนขนาดแปรง" />
+                      <NumericUpDown Grid.Column="2" Name="QuickSizeInput" Classes="typography-spinner measure" InnerRightContent="px"
+                                     Minimum="1" Maximum="512" Value="{Binding #PaintSizeInput.Value, Mode=TwoWay}" AutomationProperties.Name="ขนาดแปรงเป็นพิกเซล" />
+                    </Grid>
+                    <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Width="60" Text="ความแข็ง" Classes="meta" VerticalAlignment="Center" />
+                      <Slider Grid.Column="1" Name="QuickHardnessSlider" Minimum="0" Maximum="100" Value="{Binding #PaintHardnessSlider.Value, Mode=TwoWay}"
+                              SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="เลื่อนความแข็งขอบแปรง" />
+                      <NumericUpDown Grid.Column="2" Name="QuickHardnessInput" Classes="typography-spinner measure" InnerRightContent="%"
+                                     Minimum="0" Maximum="100" Value="{Binding #PaintHardnessInput.Value, Mode=TwoWay}" AutomationProperties.Name="ความแข็งของขอบแปรงเป็นเปอร์เซ็นต์" />
+                    </Grid>
+                    <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Width="60" Text="ความทึบ" Classes="meta" VerticalAlignment="Center" />
+                      <Slider Grid.Column="1" Name="QuickOpacitySlider" Minimum="1" Maximum="100" Value="{Binding #PaintOpacitySlider.Value, Mode=TwoWay}"
+                              SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="เลื่อนความทึบแปรง" />
+                      <NumericUpDown Grid.Column="2" Name="QuickOpacityInput" Classes="typography-spinner measure" InnerRightContent="%"
+                                     Minimum="1" Maximum="100" Value="{Binding #PaintOpacityInput.Value, Mode=TwoWay}" AutomationProperties.Name="ความทึบของแปรงเป็นเปอร์เซ็นต์" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
               <Border Name="ZoomBar" Classes="panel" Padding="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button Name="ZoomOutButton" Classes="icon" ToolTip.Tip="ย่อ" AutomationProperties.Name="ย่อ" Click="ZoomOutClicked">
@@ -736,6 +795,9 @@
               <WrapPanel ItemSpacing="6" LineSpacing="4">
                 <Button Name="GuidedAddRegion" Content="เพิ่มกรอบ" Click="SourceRegionClicked" />
                 <Button Name="GuidedDeleteRegion" Content="ลบกรอบ" Theme="{DynamicResource OutlineButton}" Classes="Danger" Click="DeleteClicked" />
+                <Button Name="GuidedCompareClean" IsVisible="False" Content="ดูต้นฉบับ" Click="GuidedCompareCleanClicked" ToolTip.Tip="สลับภาพต้นฉบับกับภาพหลัง Clean และทาสี" />
+                <Button Name="GuidedEditMask" IsVisible="False" Content="ปรับมาสก์" Click="GuidedEditMaskClicked" ToolTip.Tip="เปิด Clean เพื่อระบายมาสก์บนภาพปัจจุบัน" />
+                <Button Name="GuidedRestoreClean" IsVisible="False" Content="คืนภาพ" Click="GuidedRestoreCleanClicked" ToolTip.Tip="ลากแปรงคืนภาพจาก Clean ชั้นบนสุด" />
                 <Button Name="GuidedDeleteNoteRegion" IsVisible="False" Content="ลบกรอบ" Theme="{DynamicResource OutlineButton}" Classes="Danger" Click="GuidedDeleteNoteRegionClicked" />
                 <Button Name="GuidedSkipNote" IsVisible="False" Content="ข้าม" Theme="{DynamicResource BorderlessButton}" Click="GuidedSkipNoteClicked" />
                 <Button Name="GuidedReviewPage" Content="ยืนยันหน้านี้" Theme="{DynamicResource OutlineButton}" Click="GuidedReviewPageClicked" />

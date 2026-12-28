@@ -1,8 +1,14 @@
 # จุดส่งต่องาน Moxzk
 
-อัปเดต 2026-12-27 • ฐานก่อนเริ่ม cbfa4570908202ed4486a29f07797f2a75e9dab4 • upstream bafc1af7664b0466cd95f6176b4097853ef84382
+อัปเดต 2026-12-28 • ฐานก่อนเริ่ม cbfa4570908202ed4486a29f07797f2a75e9dab4 • upstream bafc1af7664b0466cd95f6176b4097853ef84382
 
-งานถัดไป **1B** ทำตัวควบคุมแปรงใกล้ภาพ ใช้ค่าจาก Inspector ร่วมกัน เจ้าของพอใจกับ OCR ถึง 0-OCR.3 และให้ AI ช่วยตัดสินข้อความที่อ่านผิด จึงพักงาน OCR เพิ่ม ไม่เปิดแปลสดโดยไม่มีคำสั่ง เริ่มอ่าน [หลักฐาน 1A](../verification/comic-translate-1a.md) และเปิด artifacts/comic-translate/restore/index.html พร้อมโฟลเดอร์ภาพข้างเคียง
+งานถัดไป **2A** ตาม PLAN.md เมื่อเจ้าของสั่ง เริ่มจากแก้ข้อความต้นฉบับญี่ปุ่นที่แปลแล้วและ Undo กลับค่าเดิม พัก OCR ที่ 0-OCR.3 ไม่เปิดแปลสดเอง
+
+Phase 1D บน main ฐาน 0ee1967c ยังไม่ commit [ผลตรวจคราบญี่ปุ่น](../verification/comic-translate-1d.md) และ artifacts/residue/index.html พบ 5 จาก 6 ตัวอย่างที่มีคราบ พลาด 49-1 สองกรอบสะอาดไม่เตือน แยกมาสก์ว่าง 29 กรอบออกจากผลหลังลบ
+
+Phase 1C บน main ฐาน 0ee1967c ยังไม่ commit [ผลตรวจภาพญี่ปุ่น 78 หน้า](../verification/comic-translate-1c.md) และ artifacts/outline/index.html ขยาย 1 กรอบ แจ้งตรวจ 4 กรอบ
+
+Phase 1B บน main ฐาน 0ee1967c ยังไม่ commit ดู [วิธีใช้และผลตรวจ](../verification/comic-translate-1b.md) และ artifacts/brush/index.html มีจอจริงหนึ่งจอที่ 100% ยังไม่ได้ย้ายหน้าต่างข้ามจอจริง
 
 ระวัง worktree เดิมมีการเปลี่ยนชุด tests/fixtures/Image Japan โดยเจ้าของ อย่า stage หรือคืนค่าไฟล์เหล่านั้น
 
@@ -16,9 +22,9 @@
 | 0-OCR.2 | ตรวจครบสองภาษา | [อ่านซ้ำและตรวจร่าง](../verification/comic-translate-oneocr-2.md) อ่านซ้ำเพิ่ม 36 จาก 917 กรอบ เสนออังกฤษ 5 ญี่ปุ่น 1 |
 | 0-OCR.3 | ตรวจครบชุดญี่ปุ่น | [จัดคอลัมน์](../verification/comic-translate-oneocr-3.md) 576 กรอบ เสนอเปลี่ยนลำดับ 2 คืนคอลัมน์ 1 รวมบรรทัด 9 อังกฤษ 341 กรอบคงเดิม |
 | 1A | ตรวจแล้ว | [คืนภาพบน Canvas](../verification/comic-translate-1a.md) ชั้นเดียวหรือทุกชั้น รองรับ Undo และเก็บชั้นโปร่งใส |
-| 1B | พร้อมเริ่ม | ใช้ค่าร่วมกับ Inspector |
-| 1C | มี baseline | แปลงเทสต์ขอบขาว |
-| 1D | รอ 1C | ตรวจคราบหลังซ่อม |
+| 1B | ตรวจแล้วบนจอเดียว | [แผงแปรงร่วมกับ Inspector](../verification/comic-translate-1b.md) ตรวจ 150% ด้วย Headless |
+| 1C | ตรวจแล้ว | [ขอบขาว FreeText ญี่ปุ่น](../verification/comic-translate-1c.md) 208 กรอบ |
+| 1D | ตรวจแล้ว | [ตรวจคราบหลังซ่อมและเปิด Review](../verification/comic-translate-1d.md) |
 | 2A | ยังไม่เริ่ม | ติดตามฐานคำแปล |
 | 2B | รอ 1A และ 2A | ตรวจหลักฐานรายกรอบ |
 | 2C | รอ 2B | เชื่อมปุ่มทำงานต่อ |

@@ -45,8 +45,12 @@ public sealed partial class MainWindow
                 }
                 var (sizes, shifts, issues) = await Task.Run(() => MeasureFit(page, targets, run.McpStep, token), token);
                 foreach (var issue in issues.Where(i => i.Type is "possibleResidualInk" or "artworkCollision"))
+                {
+                    if (issue.Type == "possibleResidualInk" && run.Notes.Any(n => n.PageId == page.Id &&
+                        n.RegionId == issue.RegionId && n.CleanStamp != null)) continue;
                     run.Note(page.Id, issue.RegionId, job.Step, issue.Type == "artworkCollision"
                         ? "ข้อความอาจชนเส้นภาพ · ตรวจตำแหน่ง" : "อาจมีเศษข้อความหลัง Clean · ตรวจภาพ");
+                }
                 foreach (var id in shifts.Keys) layouts.Remove(id);
                 foreach (var id in layouts.Keys) sizes.Remove(id);
                 return sizes.Count + shifts.Count + layouts.Count == 0 ? null : new()
@@ -333,7 +337,7 @@ public sealed partial class MainWindow
             Translation = new([.. outputs], memoryComplete ? memory : null, warnings), LetteringAppearances = appearances };
     }
 
-    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, bool IsTiled = false, string? Error = null);
+    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, bool IsTiled = false, string? Error = null, bool ReviewOutline = false, byte[]? Expected = null);
 
     private async Task<WorkflowPayload?> PrepareAutomationCleanAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
@@ -376,11 +380,12 @@ public sealed partial class MainWindow
                         var area = await MeasureWorkflowAsync(() => LocalClean.PrepareAsync(page, region, producerCts.Token),
                             elapsed => { lock (timingLock) job.Timing.Crop += elapsed; }).ConfigureAwait(false);
                         areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), producerCts.Token).ConfigureAwait(false);
-                        var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateLocalAsync(area, region, producerCts.Token, areaBitmap),
+                        var (mask, review) = await MeasureWorkflowAsync(() => CleanMaskSuggestion.ForPageAsync(page, area, region, producerCts.Token, false, areaBitmap),
                             elapsed => { lock (timingLock) job.Timing.Mask += elapsed; }).ConfigureAwait(false);
+                        var expected = mask.ToArray();
                         if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic) && areaBitmap is not null)
                             await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, producerCts.Token), producerCts.Token).ConfigureAwait(false);
-                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, area, areaBitmap, mask), producerCts.Token).ConfigureAwait(false);
+                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, area, areaBitmap, mask, ReviewOutline: review, Expected: expected), producerCts.Token).ConfigureAwait(false);
                         areaBitmap = null; // Ownership transferred to consumer.
                     }
                     catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
@@ -427,6 +432,10 @@ public sealed partial class MainWindow
                 leftover.AreaBitmap?.Dispose();
             try { await producer; } catch (OperationCanceledException) { }
         }
+        if (entries.Count == 0 && regions.Length == 1 && run.Recipe.Clean == StepPolicy.Automatic &&
+            run.Notes.FirstOrDefault(n => n.PageId == page.Id && n.RegionId == regions[0].Id &&
+                n.Step == job.Step && n.Message is CleanResidue.Empty or CleanResidue.Protected) is { } empty)
+            job.Error = empty.Message;
         return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
     }
 
@@ -448,7 +457,7 @@ public sealed partial class MainWindow
             if (results.Length == 0)
             {
                 job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
-                if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม");
+                if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, CleanResidue.Empty);
                 return [];
             }
             var drafts = new List<WorkflowCleanDraft>(results.Length);
@@ -492,7 +501,7 @@ public sealed partial class MainWindow
                     await _automationCache.PutAsync(tileMaskBytes, token),
                     await _automationCache.PutAsync(patch.Image.ToArray(), token),
                     !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token),
-                    patch.Id));
+                    patch.Id, Residue: result.Residue, ReviewOutline: result.ReviewOutline && run.Recipe.Clean == StepPolicy.Automatic));
             }
             return drafts.ToArray();
         }
@@ -523,7 +532,8 @@ public sealed partial class MainWindow
             if (!mask.Any(b => b != 0))
             {
                 job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
-                if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม");
+                if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step,
+                    item.Expected!.Any(b => b != 0) ? CleanResidue.Protected : CleanResidue.Empty);
                 return null;
             }
             var result = await MeasureWorkflowAsync(() => LocalClean.GenerateForDetectedTextAsync(area, region, mask, token, includePreview: includePreview, predecodedSource: areaBitmap),
@@ -538,9 +548,10 @@ public sealed partial class MainWindow
                         new CleanPatch(prior.PatchId, prior.X, prior.Y, prior.Width, prior.Height,
                             _automationCache!.Read(prior.PatchHash)), token), token);
             }
-            if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
-                result.Backend != CleanBackend.FlatFill &&
-                await Task.Run(() => ResidualInk.Damaged(area, region, result, token, areaBitmap), token))
+            bool checkDamage = (run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
+                result.Backend != CleanBackend.FlatFill;
+            var inspection = await Task.Run(() => ResidualInk.Inspect(area, region, result, token, areaBitmap, checkDamage, item.Expected), token);
+            if (inspection.Damaged)
             {
                 job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
                 run.Note(page.Id, region.Id, job.Step, "damagedBackground · เก็บภาพเดิมไว้ ตรวจคำแปลที่ซ้อนต้นฉบับ");
@@ -561,7 +572,8 @@ public sealed partial class MainWindow
                 await _automationCache.PutAsync(mask, token),
                 await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
                 !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token),
-                result.Patch.Id);
+                result.Patch.Id, Residue: inspection.Residue,
+                ReviewOutline: item.ReviewOutline && run.Recipe.Clean == StepPolicy.Automatic);
         }
         catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
         {
@@ -654,6 +666,12 @@ public sealed partial class MainWindow
                         .Select(c => (new CleanTarget(Document.DocumentId, page, c.Region),
                             new CleanPatch(c.PatchId, c.X, c.Y, c.Width, c.Height, _automationCache!.Read(c.PatchHash)))).ToArray();
                     applied = patches.Length == 0 || Document.TryApplyCleanBatch(patches);
+                    if (applied && patches.Length > 0)
+                    {
+                        var updated = Document.Pages.First(p => p.Id == page.Id);
+                        foreach (var group in clean.GroupBy(c => c.Region.Id))
+                            run.UpdateResidue(updated, group.First().Region, group.Any(c => c.Residue), group.Any(c => c.ReviewOutline));
+                    }
                     break;
                 default:
                     applied = (payload.FitPage is null || ReferenceEquals(payload.FitPage, page)) &&

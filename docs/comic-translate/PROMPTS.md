@@ -1,6 +1,10 @@
 # Prompt สำหรับย้ายเครื่องหรือเปลี่ยนเซสชัน
 
-## คัดลอก Prompt นี้เพื่อทำ Phase 1B
+## เริ่มต่อหลัง Phase 1D
+
+อ่าน AGENTS.md, STATUS.md และ [ผล 1D](../verification/comic-translate-1d.md) ก่อน หากได้รับคำสั่งเริ่ม 2A ให้ทำตาม PLAN.md ทดสอบแก้ต้นฉบับญี่ปุ่นที่มีคำแปลแล้วและ Undo โดยรักษารูปแบบคำแปล พัก OCR ไม่เรียกแปลออนไลน์ งาน 1D แจ้งตรวจคราบเท่านั้น ไม่วน Clean ซ้ำ อ้างอิงตัวอย่างที่พลาด 49-1 และมาสก์ว่าง 26-8
+
+## Prompt เดิมสำหรับ Phase 1B
 
 ```text
 ทำงานต่อใน Moxzk Avalonia บน Windows สาขา main ตอบภาษาไทย อ่าน AGENTS.md และเอกสารที่กำหนดก่อนแก้ ตรวจ git status และ HEAD รักษางานค้างและภาพของเจ้าของ เปิด docs/comic-translate/STATUS.md, PLAN.md, README.md และ docs/verification/comic-translate-1a.md ตรวจว่ามี PaintStroke.Restore.cs แล้ว

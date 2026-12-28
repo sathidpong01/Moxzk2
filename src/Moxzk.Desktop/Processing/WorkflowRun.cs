@@ -9,7 +9,7 @@ namespace Moxzk.Desktop.Processing;
 
 public enum WorkflowJobState { Waiting, Running, Review, Applied, Skipped, Failed }
 public sealed record WorkflowNote(Guid Id, Guid PageId, Guid? RegionId, WorkflowStep Step, string Message,
-    bool Reviewed = false, string Candidate = "", OcrTarget? Target = null);
+    bool Reviewed = false, string Candidate = "", OcrTarget? Target = null, string? CleanStamp = null);
 public sealed class WorkflowJob
 {
     public Guid PageId { get; init; }
@@ -51,7 +51,7 @@ public sealed record WorkflowReadDraft(OcrTarget Target, string Text, string Sta
     public OcrColumnChoice? Columns { get; init; }
 }
 public sealed record WorkflowCleanDraft(SourceRegion Region, int X, int Y, int Width, int Height,
-    string ImageHash, string MaskHash, string PatchHash, string PreviewHash, Guid PatchId, bool Included = true);
+    string ImageHash, string MaskHash, string PatchHash, string PreviewHash, Guid PatchId, bool Included = true, bool Residue = false, bool ReviewOutline = false);
 public sealed record WorkflowPayload
 {
     public bool Complete { get; init; } = true;
@@ -96,6 +96,29 @@ public sealed class WorkflowRun
         if (!Notes.Any(n => n.PageId == pageId && n.RegionId == regionId && n.Step == step && n.Message == message))
             Notes.Add(new(Guid.NewGuid(), pageId, regionId, step, message, Candidate: candidate, Target: target));
     }
+    internal void UpdateResidue(PageDocument page, SourceRegion region, bool remains, bool outline = false)
+    {
+        bool Same(WorkflowNote n) => n.PageId == page.Id && n.RegionId == region.Id && n.Step == WorkflowStep.Clean;
+        var stamp = remains || outline ? CleanRevision(page, region) : null;
+        Notes.RemoveAll(n => Same(n) && (n.CleanStamp != stamp && n.CleanStamp != null ||
+            n.Message is CleanResidue.Empty or CleanResidue.Protected || remains && n.Message == FreeTextOutline.CheckMessage));
+        if (stamp != null && !Notes.Any(n => Same(n) && n.CleanStamp == stamp))
+            Notes.Add(new(Guid.NewGuid(), page.Id, region.Id, WorkflowStep.Clean,
+                remains ? CleanResidue.Message : FreeTextOutline.CheckMessage, CleanStamp: stamp));
+    }
+
+    // Restore replaces the immutable patch bytes while preserving its ID.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CleanPatch, string> PatchHashes = new();
+    internal static string CleanRevision(PageDocument page, SourceRegion r) => PageTranslation.Hash(new
+    {
+        r.X, r.Y, r.Width, r.Height,
+        Layers = page.Patches.Where(p => p.X < r.X + r.Width && p.X + p.Width > r.X &&
+                p.Y < r.Y + r.Height && p.Y + p.Height > r.Y)
+            .Select(p => new { p.Id, p.X, p.Y, p.Width, p.Height,
+                Digest = PatchHashes.GetValue(p, static patch =>
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(patch.Image.Span))) })
+    });
+
     public Dictionary<Guid, string> NewLetteringStamps { get; init; } = [];
     public HashSet<Guid> UpdatedTexts { get; init; } = [];
     public HashSet<Guid> CompletedPages { get; init; } = [];

@@ -186,6 +186,14 @@ if (args is ["--detection", var detectionArtifacts])
     DetectionChecks.Run(Path.GetFullPath(detectionArtifacts));
     return;
 }
+if (args is ["--residue-ui", var residueUi]) { CleanMaskChecks.JapaneseResidue(Path.GetFullPath(residueUi)); return; }
+if (args is ["--residue", var study]) { CleanResidueChecks.Run(study); return; }
+if (args is ["--outline-ui", var uiFolder]) { CleanMaskChecks.JapaneseOutline(Path.GetFullPath(uiFolder)); return; }
+if (args is ["--outline-study", _] or ["--outline-study", _, "english"])
+{
+    OutlineStudy.Run(Path.GetFullPath(args[1]), englishControl: args.Length == 3);
+    return;
+}
 if (args is ["--clean-mask", var maskArtifacts])
 {
     CleanMaskChecks.Run(Path.GetFullPath(maskArtifacts));

@@ -2,7 +2,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
+using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Imaging;
 
 namespace Moxzk.Desktop;
@@ -14,6 +16,7 @@ public sealed partial class MainWindow
 
     private void InitializePaintControls()
     {
+        WorkspaceMotion.SetChevron(BrushChevron, false);
         _paintReady = true;
         Canvas.ViewChanged += RefreshPaintControls;
         Canvas.PaintColorPicked += SetBrushColor;
@@ -29,6 +32,14 @@ public sealed partial class MainWindow
         RestoreCleanButton.IsEnabled = Document.SelectedPage is { Patches.IsEmpty: false };
         RestoreCleanButton.IsChecked = RestoreAllLayers.IsVisible = Canvas.PaintMode is PaintTool.Restore or PaintTool.RestoreAll;
         RestoreAllLayers.IsChecked = Canvas.PaintMode == PaintTool.RestoreAll;
+        BrushPanel.IsVisible = PaintControls.IsEnabled && Canvas.PaintMode is
+            PaintTool.Brush or PaintTool.Eraser or PaintTool.Restore or PaintTool.RestoreAll;
+        if (!BrushPanel.IsVisible && BrushOptions.IsChecked == true)
+        {
+            BrushOptions.IsChecked = false;
+            WorkspaceMotion.SetChevron(BrushChevron, false);
+        }
+        RefreshBrushSummary();
         var canCompare = Document.SelectedPage is { Paint.IsEmpty: false };
         var comparing = Canvas.ComparingPaint;
         PaintCompareButton.IsEnabled = canCompare;
@@ -41,10 +52,45 @@ public sealed partial class MainWindow
         var comparingOriginal = hasArtworkEdits && Canvas.CompareOriginal;
         CompareOriginalButton.IsVisible = hasArtworkEdits;
         CompareOriginalButton.IsChecked = comparingOriginal;
+        GuidedCompareClean.Content = comparingOriginal ? "ดูผลลบ" : "ดูต้นฉบับ";
         CompareOriginalIcon.Data = (Geometry)this.FindResource(comparingOriginal ? "IconEyeOff" : "IconEye")!;
         var originalName = comparingOriginal ? "ดูภาพหลังลบข้อความและทาสี" : "ดูภาพต้นฉบับก่อนลบข้อความและทาสี";
         AutomationProperties.SetName(CompareOriginalButton, originalName);
         ToolTip.SetTip(CompareOriginalButton, originalName);
+    }
+
+    private void RefreshBrushSummary()
+    {
+        if (!BrushPanel.IsVisible) return;
+        var (label, icon) = Canvas.PaintMode switch
+        {
+            PaintTool.Brush => ("ทาสี", "IconPaintBrush"),
+            PaintTool.Eraser => ("ยางลบ", "IconClean"),
+            PaintTool.RestoreAll => ("คืนทุกชั้น Clean", "IconRestoreClean"),
+            _ => ("คืนชั้นแรก Clean", "IconRestoreClean")
+        };
+        BrushModeIcon.Data = (Geometry)this.FindResource(icon)!;
+        BrushSummary.Text = $"{label}  {Canvas.PaintSize:0.##} px";
+    }
+
+    private void BrushOptionsClicked(object? sender, RoutedEventArgs e)
+    {
+        WorkspaceMotion.SetChevron(BrushChevron, BrushOptions.IsChecked == true);
+        Canvas.Focus();
+    }
+
+    private void PositionBrushPanel()
+    {
+        BrushPanel.HorizontalAlignment = _workspace.BrushOnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        MoveBrushIcon.RenderTransform = new RotateTransform(_workspace.BrushOnRight ? 180 : 0);
+    }
+
+    private void MoveBrushPanelClicked(object? sender, RoutedEventArgs e)
+    {
+        _workspace.BrushOnRight = !_workspace.BrushOnRight;
+        PositionBrushPanel();
+        ScheduleWorkspaceSave();
+        Canvas.Focus();
     }
 
     private void RestoreCleanClicked(object? sender, RoutedEventArgs e)
@@ -91,6 +137,7 @@ public sealed partial class MainWindow
                 Canvas.PaintOpacity = (PaintOpacitySlider.Value = (double)opacity) / 100;
         }
         finally { _syncingPaintSettings = false; }
+        RefreshBrushSummary();
         Canvas.InvalidateVisual();
     }
 }

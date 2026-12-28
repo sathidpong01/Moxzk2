@@ -767,6 +767,15 @@ public sealed partial class MainWindow : Window
         { e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && SharedColorPopup.IsOpen)
         { EscapeColorPicker(); e.Handled = true; return; }
+        if (BrushPanel.IsVisible && BrushOptions.IsChecked == true && !Canvas.GestureActive &&
+            e.KeyModifiers == KeyModifiers.None && (e.Key == Key.Escape || e.Key == Key.Enter && BrushPanel.IsKeyboardFocusWithin && FocusManager?.GetFocusedElement() is TextBox) &&
+            (Canvas.IsKeyboardFocusWithin || BrushPanel.IsKeyboardFocusWithin))
+        {
+            BrushOptions.IsChecked = false;
+            BrushOptionsClicked(null, e);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.F6 && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift) &&
             WorkspaceSurface.IsEffectivelyEnabled && FocusWorkspaceRegion(e.KeyModifiers == KeyModifiers.Shift))
         { e.Handled = true; return; }
@@ -778,7 +787,7 @@ public sealed partial class MainWindow : Window
         }
         else if (FocusManager?.GetFocusedElement() is TextBox box &&
                  (box == SearchQuery || box == SearchReplacement || FontFamilyInput.IsKeyboardFocusWithin || FloatingFontFamilyInput.IsKeyboardFocusWithin ||
-                  ColorPicker.IsKeyboardFocusWithin) &&
+                  ColorPicker.IsKeyboardFocusWithin || BrushPanel.IsKeyboardFocusWithin) &&
                  (e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewProjectButton.IsEnabled) NewProjectClicked(null, e);

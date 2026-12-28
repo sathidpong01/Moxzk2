@@ -114,6 +114,7 @@ public sealed class WorkflowCache
                 j.Timing is null || !j.Timing.IsValid()) ||
             run.CompletedPages.Count > 1000 || run.CompletedPages.Contains(Guid.Empty) ||
             run.Notes.Count > 100000 || run.Notes.Any(n => n.Id == Guid.Empty || (!run.Pages.Contains(n.PageId) && !run.CompletedPages.Contains(n.PageId)) || n.RegionId == Guid.Empty ||
+                n.CleanStamp is { } stamp && (n.Step != WorkflowStep.Clean || n.RegionId is null || stamp.Length != 64 || !ValidHash(stamp)) ||
                 !Enum.IsDefined(n.Step) || n.Message.Length > 20000 || n.Candidate.Length > 20000 ||
                 n.Target is { } target && (target.PageId != n.PageId || target.RegionId != n.RegionId)))
             throw new InvalidDataException("โครงสร้างข้อมูลงานไม่ถูกต้อง");

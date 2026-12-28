@@ -95,11 +95,11 @@ public sealed partial class MainWindow
         RefreshTranslationState();
         try
         {
-            var suggestion = await CleanMaskSuggestion.CreateAsync(area, target.Region, cancellation.Token);
+            var (suggestion, review) = await CleanMaskSuggestion.ForPageAsync(target.Page, area, target.Region, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || _cleanTarget != target || invalidated || !Document.IsCurrentCleanTarget(target) || CleanMask.Revision != revision) return;
             var changed = CleanMask.AddMask(suggestion);
-            CleanStatus.Text = changed ? "เติมมาสก์ข้อความแล้ว · เก็บส่วนที่ระบายไว้ · ตรวจสีแดงและลบส่วนเกินก่อนสร้างตัวอย่าง"
+            CleanStatus.Text = review ? FreeTextOutline.CheckMessage : changed ? "เติมมาสก์ข้อความแล้ว · เก็บส่วนที่ระบายไว้ · ตรวจสีแดงและลบส่วนเกินก่อนสร้างตัวอย่าง"
                 : "ไม่มีพื้นที่ข้อความใหม่ให้เติม · มาสก์เดิมยังอยู่ · ระบายเพิ่มเองหรือปรับกรอบแล้วลองใหม่ได้";
         }
         catch (OperationCanceledException)
@@ -146,13 +146,14 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (!_closed && _cleanTarget == target) CleanStatus.Text = "กำลังสร้างตัวอย่างในเครื่อง · ยกเลิกได้";
             var result = await LocalClean.GenerateAsync(area, mask, cancellation.Token);
+            var residue = await Task.Run(() => CleanResidue.Check(area, target.Region, mask, result, cancellation.Token), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || _cleanTarget != target || !Document.IsCurrentCleanTarget(target) || CleanMask.Revision != revision) return;
             _cleanResult = result; _cleanResultRevision = revision;
             using var input = new MemoryStream(result.Preview, false);
             _cleanPreview = new Bitmap(input); CleanPreviewImage.Source = _cleanPreview;
             CleanCompareButton.IsChecked = false;
-            CleanStatus.Text = "ตัวอย่างพร้อมแล้ว · ตรวจขอบและลายภาพก่อนใช้ผล · ภาพในโปรเจกต์ยังไม่เปลี่ยน";
+            CleanStatus.Text = residue ? CleanResidue.Message + " · ปรับมาสก์แล้วสร้างตัวอย่างใหม่ได้" : "ตัวอย่างพร้อมแล้ว · ตรวจขอบและลายภาพก่อนใช้ผล · ภาพในโปรเจกต์ยังไม่เปลี่ยน";
         }
         catch (OperationCanceledException)
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดสร้างตัวอย่างแล้ว · มาสก์และงานเดิมยังอยู่ · ลองใหม่ได้"; }

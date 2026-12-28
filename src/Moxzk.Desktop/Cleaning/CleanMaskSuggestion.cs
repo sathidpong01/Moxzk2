@@ -42,6 +42,21 @@ public static class CleanMaskSuggestion
             ?? throw new CleanException("เตรียมมาสก์ไม่สำเร็จ · ลองอีกครั้งหรือระบายเองได้ งานเดิมยังอยู่");
     }
 
+    // Apply page-dependent protection on the host, including masks supplied by the GPU worker.
+    internal static async Task<(byte[] Mask, bool Review)> ForPageAsync(PageDocument page, CleanArea area,
+        SourceRegion region, CancellationToken token, bool useGpu = true, SKBitmap? source = null)
+    {
+        var mask = useGpu ? await CreateAsync(area, region, token).ConfigureAwait(false)
+            : await CreateLocalAsync(area, region, token, source).ConfigureAwait(false);
+        if (region.Kind != TextRegionKind.FreeText || region.Balloon is not null) return (mask, false);
+        return await Task.Run(() =>
+        {
+            using var decoded = source is null ? DecodeArea(area) : null;
+            var image = source ?? decoded ?? throw new CleanException("อ่านภาพตรวจขอบข้อความไม่ได้");
+            return (mask, FreeTextOutline.Extend(image, area, region, page, mask, token));
+        }, token).ConfigureAwait(false);
+    }
+
     public static async Task<byte[]> CreateAsync(CleanArea area, SourceRegion region, CancellationToken token = default, bool useGpu = true)
     {
         token.ThrowIfCancellationRequested();

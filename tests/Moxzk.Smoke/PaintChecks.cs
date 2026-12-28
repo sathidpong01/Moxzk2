@@ -113,7 +113,51 @@ internal static partial class PaintChecks
 
             var restore = window.FindControl<ToggleButton>("RestoreCleanButton")!;
             var all = window.FindControl<CheckBox>("RestoreAllLayers")!;
-            Click(restore);
+            var panel = window.FindControl<Border>("BrushPanel")!;
+            var options = window.FindControl<ToggleButton>("BrushOptions")!;
+            var quickAll = window.FindControl<CheckBox>("QuickAllLayers")!;
+            var history = doc.CaptureEditHistory();
+            canvas.Focus(); Press(Key.B);
+            Click(options);
+            Check(options.IsChecked == true && !quickAll.IsVisible, "Brush settings did not open");
+            Press(Key.F11);
+            Check(!window.FindControl<Control>("InspectorPanel")!.IsVisible && panel.IsEffectivelyVisible, "F11 hid brush");
+            foreach (var key in new[] { "Size", "Hardness", "Opacity" })
+            {
+                var input = window.FindControl<NumericUpDown>("Paint" + key + "Input")!;
+                var quick = window.FindControl<NumericUpDown>("Quick" + key + "Input")!;
+                var slider = window.FindControl<Slider>("Quick" + key + "Slider")!;
+                var initial = input.Value;
+                slider.Value = 48;
+                Check(quick.Value == 48 && input.Value == 48, "Quick slider " + key);
+                quick.Value = 33;
+                Check(input.Value == 33 && slider.Value == 33, "Quick input " + key);
+                input.Value = initial;
+                Check(quick.Value == initial && slider.Value == (double)initial!, "Inspector " + key);
+            }
+            var sizeBox = window.FindControl<NumericUpDown>("QuickSizeInput")!.GetVisualDescendants().OfType<TextBox>().Single();
+            sizeBox.Focus(); sizeBox.SelectAll(); window.KeyTextInput("37"); Press(Key.Enter);
+            Check(canvas.PaintSize == 37 && canvas.IsFocused && options.IsChecked == false, "Quick size commit");
+            Press(Key.E);
+            Check(canvas.PaintMode == PaintTool.Eraser && panel.IsVisible, "Quick eraser");
+            Click(options);
+            Click(window.FindControl<ToggleButton>("QuickRestore")!);
+            Click(quickAll);
+            Check(canvas.PaintMode == PaintTool.RestoreAll && all.IsChecked == true, "Quick restore all");
+            Click(quickAll);
+            using (var frame = window.CaptureRenderedFrame()!)
+                frame.Save(Path.Combine(artifacts, "brush-restore.png"), PngBitmapEncoderOptions.Default);
+            foreach (var tool in new[] { PaintTool.Brush, PaintTool.Eraser, PaintTool.Restore })
+            {
+                var toggle = panel.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, tool.ToString()));
+                Click(toggle);
+                Check(canvas.PaintMode == tool && toggle.IsChecked == true, "Panel tool " + tool);
+            }
+            window.FindControl<NumericUpDown>("QuickSizeInput")!.Value = 24;
+            Press(Key.Escape);
+            Check(options.IsChecked == false && canvas.PaintMode == PaintTool.Restore, "Escape did not preserve tool");
+            Press(Key.F11);
+            Check(doc.CaptureEditHistory().Position == history.Position && history.Revision == doc.Revision, "Brush options created history");
             Check(canvas.PaintMode == PaintTool.Restore && all.IsVisible, "Missing restore mode");
             Click(all);
             Check(canvas.PaintMode == PaintTool.RestoreAll, "Missing all layers");
@@ -260,8 +304,7 @@ internal static partial class PaintChecks
                 "Paint did not match in the PNG and ZIP exports.");
 
             Click(restore);
-            canvas.PaintSize = 36;
-            canvas.PaintOpacity = canvas.PaintHardness = 1;
+            window.FindControl<NumericUpDown>("PaintSizeInput")!.Value = 36;
             Tap(255, 143);
             UiPump.Until(() => doc.SelectedPage!.Patches != painted.Patches);
             Check(doc.SelectedPage!.Paint == painted.Paint && Sample(255, 143) == ink && Sample(255, 143, false) == paper &&
@@ -285,6 +328,29 @@ internal static partial class PaintChecks
                 using (var frame = window.CaptureRenderedFrame()!)
                     frame.Save(Path.Combine(artifacts, "paint-color-popup-manga.png"), PngBitmapEncoderOptions.Default);
                 Press(Key.Escape);
+            }
+            if (captureManga)
+            {
+                canvas.Focus(); Press(Key.B); Click(options);
+                using (var frame = window.CaptureRenderedFrame()!)
+                    frame.Save(Path.Combine(artifacts, "brush-manga.png"), PngBitmapEncoderOptions.Default);
+                foreach (var scale in new[] { 1.0, 1.5 })
+                foreach (var width in new[] { 1100, 1920 })
+                {
+                    window.SetRenderScaling(scale);
+                    window.Width = width;
+                    window.Height = width == 1100 ? 650 : 1080;
+                    window.UpdateLayout(); Settle();
+                    var previousSide = panel.HorizontalAlignment;
+                    Click(window.FindControl<Button>("MoveBrushPanel")!);
+                    Check(panel.HorizontalAlignment != previousSide, "Brush panel did not move");
+                    var bounds = panel.Bounds;
+                    Check(panel.IsEffectivelyVisible && bounds.Left >= 0 && bounds.Right <= canvas.Bounds.Width &&
+                        bounds.Bottom < window.FindControl<Border>("ZoomBar")!.Bounds.Top &&
+                        window.RenderScaling == scale, $"Brush bounds {bounds} at {width}/{scale}");
+                    using var frame = window.CaptureRenderedFrame()!;
+                    frame.Save(Path.Combine(artifacts, $"brush-{width}-{scale * 100}.png"), PngBitmapEncoderOptions.Default);
+                }
             }
             Console.WriteLine("PASS: visible Paint and typography, shared color, Canvas brush/eyedropper/eraser, before/after, tile continuity, undo, page isolation, save/open and PNG/ZIP.");
         }

@@ -94,19 +94,21 @@ public sealed partial class MainWindow
             {
                 if (suggestOnly)
                 {
-                    var suggested = await CleanMaskSuggestion.CreateAsync(area, entry.Region, cancellation.Token);
+                    var page = Document.Pages.First(p => p.Id == job.PageId);
+                    var (suggested, _) = await CleanMaskSuggestion.ForPageAsync(page, area, entry.Region, cancellation.Token);
                     if (!_closed && version == _automationReviewVersion && mask.Revision == revision) mask.AddMask(suggested);
                 }
                 else
                 {
                     var result = await LocalClean.GenerateAsync(area, capturedMask, cancellation.Token);
+                    var residue = await Task.Run(() => CleanResidue.Check(area, entry.Region, capturedMask, result, cancellation.Token), cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (_closed || version != _automationReviewVersion || mask.Revision != revision) return;
                     var maskHash = await _automationCache.PutAsync(capturedMask, cancellation.Token);
                     var patchHash = await _automationCache.PutAsync(result.Patch.Image.ToArray(), cancellation.Token);
                     var previewHash = await _automationCache.PutAsync(result.Preview, cancellation.Token);
                     var latest = _automationReviewPayload!; var entries = latest.Clean.ToArray();
-                    entries[index] = entries[index] with { MaskHash = maskHash, PatchHash = patchHash, PreviewHash = previewHash, PatchId = result.Patch.Id };
+                    entries[index] = entries[index] with { MaskHash = maskHash, PatchHash = patchHash, PreviewHash = previewHash, PatchId = result.Patch.Id, Residue = residue, ReviewOutline = false };
                     ChangeAutomationDraft(latest with { Clean = entries }); SetPreview(entries[index]);
                     window.Hint("ตัวอย่างพร้อม · ตรวจภาพแล้วรับผลหน้านี้");
                 }

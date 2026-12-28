@@ -162,7 +162,12 @@ internal static class ResidualInk
         return erased >= requiredInk && paper >= pixels * minimumPaper && paper + erased >= pixels * minimumExplained;
     }
 
-    internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token, SKBitmap? predecodedSource = null)
+    internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token, SKBitmap? predecodedSource = null) =>
+        Inspect(area, region, result, token, predecodedSource, true, null).Damaged;
+
+    internal static (bool Damaged, bool Residue) Inspect(CleanArea area, SourceRegion region, CleanResult result,
+        CancellationToken token, SKBitmap? predecodedSource, bool checkDamage, byte[]? expected,
+        LocalClean.CleanTileBounds? tile = null)
     {
         token.ThrowIfCancellationRequested();
         using var decoded = predecodedSource is null ? Decode(area.Image) : null;
@@ -172,7 +177,8 @@ internal static class ResidualInk
             LocalClean.Composite(before, patch, result.Patch.X - area.X, result.Patch.Y - area.Y);
         if (before.Width != after.Width || before.Height != after.Height)
             throw new CleanException("ขนาดภาพตรวจหลังลบไม่ตรงกับต้นฉบับ");
-        return Damaged(before, after, region, area.X, area.Y, token);
+        if (checkDamage && Damaged(before, after, region, area.X, area.Y, token)) return (true, false);
+        return (false, expected != null && CleanResidue.Remains(area, region, expected, before, after, token, tile));
     }
 
     private static SKBitmap Decode(ReadOnlyMemory<byte> bytes) =>

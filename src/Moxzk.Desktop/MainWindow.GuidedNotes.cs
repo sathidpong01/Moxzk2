@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Views;
 
@@ -59,7 +60,8 @@ public sealed partial class MainWindow
             pages.TryGetValue(n.PageId, out var page) &&
             (n.Step != WorkflowStep.Read || n.Target is not { } target ||
              Document.IsCurrentOcrTarget(target with { DocumentId = Document.DocumentId })) &&
-            (n.RegionId is not { } regionId || page.Regions.Any(r => r.Id == regionId)));
+            (n.RegionId is not { } regionId || page.Regions.Any(r => r.Id == regionId &&
+                (n.CleanStamp is null || n.CleanStamp == WorkflowRun.CleanRevision(page, r)))));
     }
 
     private bool HasFinishedNotes(WorkflowRun? run, bool busy) => !busy && run is not null &&
@@ -93,9 +95,15 @@ public sealed partial class MainWindow
         var entries = notes.Select(n => new GuidedNoteEntry(n.Id,
             $"หน้า {pageNumbers[n.PageId]} · {WorkflowWindow.Step(n.Step)} · {WorkflowWindow.DisplayMessage(n.Message)}")).ToArray();
         if (!GuidedNotesList.Items.OfType<GuidedNoteEntry>().SequenceEqual(entries)) GuidedNotesList.ItemsSource = entries;
-        GuidedSkipNote.IsVisible = current is not null;
+        var residue = current?.CleanStamp is not null;
+        GuidedEditMask.IsVisible = current is { Step: WorkflowStep.Clean, RegionId: not null };
+        GuidedCompareClean.IsVisible = GuidedRestoreClean.IsVisible = residue;
+        GuidedCompareClean.IsEnabled = GuidedRestoreClean.IsEnabled = GuidedEditMask.IsEnabled = !blocked;
+        GuidedCompareClean.Content = Canvas.CompareOriginal ? "ดูผลลบ" : "ดูต้นฉบับ";
+        if (residue) GuidedReviewPage.Content = "ยอมรับผล";
+        GuidedSkipNote.IsVisible = current is not null && !residue;
         GuidedSkipNote.Content = current is { Step: WorkflowStep.Read, RegionId: not null, Candidate.Length: 0 } ? "เก็บต้นฉบับ" : "ข้าม";
-        GuidedDeleteNoteRegion.IsVisible = current?.RegionId is not null;
+        GuidedDeleteNoteRegion.IsVisible = current?.RegionId is not null && !residue;
         GuidedSkipNote.IsEnabled = GuidedDeleteNoteRegion.IsEnabled = !blocked;
         GuidedUseSource.IsVisible = GuidedNoteCandidate.IsVisible = current is { Candidate.Length: > 0 };
         var currentIndex = Array.FindIndex(notes, note => note.Id == current?.Id);
@@ -109,6 +117,27 @@ public sealed partial class MainWindow
             Document.IsCurrentOcrTarget(target with { DocumentId = Document.DocumentId });
         if (current.Step == WorkflowStep.Read && current.RegionId is not null)
             GuidedReviewPage.IsEnabled &= !string.IsNullOrWhiteSpace(Document.SelectedSource) || GuidedUseSource.IsEnabled;
+    }
+
+    private void GuidedCompareCleanClicked(object? sender, RoutedEventArgs e)
+    {
+        Canvas.CompareOriginal = !Canvas.CompareOriginal;
+        RefreshPaintControls();
+        Canvas.Focus();
+    }
+
+    private async void GuidedEditMaskClicked(object? sender, RoutedEventArgs e)
+    {
+        Canvas.CompareOriginal = false;
+        RefreshPaintControls();
+        await OpenCleanAsync();
+    }
+
+    private void GuidedRestoreCleanClicked(object? sender, RoutedEventArgs e)
+    {
+        Canvas.CompareOriginal = false;
+        Canvas.SetPaintTool(PaintTool.Restore);
+        Canvas.Focus();
     }
 
     private void GuidedNoteChanged(object? sender, SelectionChangedEventArgs e)
@@ -136,6 +165,7 @@ public sealed partial class MainWindow
     private void RevealGuidedNote(WorkflowNote note)
     {
         CommitPendingEdits();
+        if (GuidedCompareClean.IsVisible) Canvas.CompareOriginal = false;
         _focusedGuidedNote = note.Id;
         Document.SelectPage(note.PageId);
         _reviewOpenedInspector = true;
@@ -159,6 +189,7 @@ public sealed partial class MainWindow
 
     private async Task MarkGuidedNoteReviewedAsync(WorkflowRun run, WorkflowNote note)
     {
+        if (note.CleanStamp is not null) { Canvas.CompareOriginal = false; RefreshPaintControls(); }
         var visibleNotes = AvailableGuidedNotes(run).ToArray();
         var nextIndex = Array.IndexOf(visibleNotes, note) + 1;
         var selectedPage = Document.SelectedPageId;

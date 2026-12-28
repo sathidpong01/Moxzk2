@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Moxzk.Desktop;
@@ -15,6 +17,9 @@ namespace Moxzk.Smoke;
 
 internal static class WorkspaceNativeChecks
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
     public static void Run(string folder, bool restore)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
@@ -152,6 +157,52 @@ internal static class WorkspaceNativeChecks
             Settle();
             Click("FocusModeButton");
             Frame("focus", window);
+            var handle = window.TryGetPlatformHandle()!.Handle;
+            void KeyPress(int vk)
+            {
+                SendMessage(handle, 0x100, vk, 1);
+                SendMessage(handle, 0x101, vk, 1);
+                Settle();
+            }
+            void MouseClick(string name)
+            {
+                var control = window.FindControl<Control>(name)!;
+                var center = control.TranslatePoint(new Rect(control.Bounds.Size).Center, window)!.Value;
+                // Layout can finish before the compositor publishes the expanded panel for input.
+                bool Ready() => window.InputHitTest(center) is Visual hit && (hit == control || control.IsVisualAncestorOf(hit));
+                for (var attempt = 0; attempt < 50 && !Ready(); attempt++)
+                {
+                    using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+                    Dispatcher.UIThread.MainLoop(wait.Token);
+                }
+                if (!Ready()) throw new InvalidOperationException($"Button not hittable: {name}");
+                var point = center * window.RenderScaling;
+                var xy = (int)point.X | ((int)point.Y << 16);
+                // Dispatch move, press and release separately so Avalonia updates hit testing between messages.
+                SendMessage(handle, 0x200, 0, xy);
+                Settle();
+                SendMessage(handle, 0x201, 1, xy);
+                Settle();
+                SendMessage(handle, 0x202, 0, xy);
+                Settle();
+            }
+            canvas.Focus();
+            KeyPress(0x42); // B
+            if (canvas.PaintMode != PaintTool.Brush) throw new InvalidOperationException("B");
+            Frame("brush-collapsed", window);
+            MouseClick("BrushOptions");
+            if (!window.FindControl<Button>("MoveBrushPanel")!.IsEffectivelyVisible) throw new InvalidOperationException("BrushOptions");
+            MouseClick("MoveBrushPanel");
+            if (window.Document.IsDirty || window.FindControl<Border>("BrushPanel")!.HorizontalAlignment != Avalonia.Layout.HorizontalAlignment.Right)
+                throw new InvalidOperationException("Moving the panel must leave the chapter unchanged.");
+            KeyPress(0x7A); // F11
+            if (!window.FindControl<Control>("InspectorPanel")!.IsVisible) throw new InvalidOperationException("F11 off");
+            KeyPress(0x7A); // F11
+            KeyPress(0x45); // E
+            if (canvas.PaintMode != PaintTool.Eraser) throw new InvalidOperationException("E");
+            KeyPress(0x42); // B
+            Console.WriteLine($"Win32 input passed at {window.RenderScaling * 100}% on {window.Screens.All.Count} screen(s)");
+            Frame("brush-focus", window);
             if (window.FindControl<Control>("CommandRail")!.IsVisible || window.FindControl<Control>("InspectorPanel")!.IsVisible)
                 throw new InvalidOperationException("Focus mode did not free the canvas.");
         }
@@ -160,6 +211,8 @@ internal static class WorkspaceNativeChecks
             if (!UiPump.Wait(window.OpenProjectFromAsync(project))) throw new InvalidOperationException("Open failed.");
             UiPump.Until(() => window.ImagesIdle && canvas.IsHitTestVisible);
             Frame("restored", window);
+            if (window.FindControl<Border>("BrushPanel")!.HorizontalAlignment != Avalonia.Layout.HorizontalAlignment.Right)
+                throw new InvalidOperationException("Brush panel side was not restored.");
             if (window.Document.Pages.Length != 31 || window.Document.SelectedPage?.Name != "20.png" ||
                 Math.Abs(canvas.Scale - 1) > 0.001 || !window.FindControl<Grid>("LayersPane")!.IsEffectivelyVisible ||
                 Math.Abs(window.FindControl<Control>("PagesPanel")!.Bounds.Width - 190) > 1 ||

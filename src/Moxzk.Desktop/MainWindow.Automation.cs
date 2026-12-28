@@ -456,7 +456,9 @@ public sealed partial class MainWindow
                     _emptyDetections.GetOrCreateValue(current);
                 job.State = WorkflowJobState.Skipped;
                 job.Error = job.Error.Length > 0 ? job.Error : WorkflowRun.NoInputError;
-                if (job.Step == WorkflowStep.Clean && job.Error != WorkflowRun.NoInputError) run.Note(page.Id, null, job.Step, job.Error);
+                if (job.Step == WorkflowStep.Clean && job.Error != WorkflowRun.NoInputError &&
+                    !run.Notes.Any(n => n.PageId == page.Id && n.Step == job.Step && n.Message == job.Error))
+                    run.Note(page.Id, null, job.Step, job.Error);
                 return true;
             }
             await SaveAutomationDraftAsync(job, payload, token);

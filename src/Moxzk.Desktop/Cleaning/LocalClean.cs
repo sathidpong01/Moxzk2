@@ -14,6 +14,8 @@ internal enum CleanBackend { FlatFill, Gpu, Cpu }
 public sealed record CleanResult(CleanPatch Patch, byte[] Preview)
 {
     internal CleanBackend Backend { get; init; }
+    internal bool Residue { get; init; }
+    internal bool ReviewOutline { get; init; }
     internal bool FellBackToCpu { get; init; }
 }
 
@@ -243,16 +245,17 @@ public static class LocalClean
             using (ownedCrop)
             {
                 var cropBmp = ownedCrop ?? (predecodedSource is { } ps && ps.Width == t.InferWidth && ps.Height == t.InferHeight ? ps : null);
-                var mask = await CleanMaskSuggestion.CreateLocalAsync(area, region, token, cropBmp).ConfigureAwait(false);
+                var (mask, review) = await CleanMaskSuggestion.ForPageAsync(page, area, region, token, false, cropBmp).ConfigureAwait(false);
+                var expected = refineMask ? mask.ToArray() : mask;
                 if (refineMask && cropBmp is not null)
                     await Task.Run(() => ResidualInk.Refine(cropBmp, area, region, page, mask, token), token).ConfigureAwait(false);
                 if (!mask.Any(v => v != 0)) return [];
                 var single = await GenerateForDetectedTextAsync(area, region, mask, token, adaptContext, includePreview, cropBmp).ConfigureAwait(false);
-                return [VerifyAutoClean(page, region, area, single, cropBmp, token)];
+                return [VerifyAutoClean(page, region, area, single, cropBmp, expected, token) with { ReviewOutline = review }];
             }
         }
 
-        var prepared = new (CleanTileBounds Tile, CleanArea Area, byte[] Mask, bool HasMask)[tiles.Length];
+        var prepared = new (CleanTileBounds Tile, CleanArea Area, byte[] Mask, byte[] Expected, bool HasMask, bool Review)[tiles.Length];
         var anyMask = false;
         for (var i = 0; i < tiles.Length; i++)
         {
@@ -262,22 +265,25 @@ public static class LocalClean
             using (ownedCrop)
             {
                 var tileRegion = ClampRegionToBounds(region, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight);
-                byte[] tileMask;
+                byte[] tileMask, expected;
                 bool hasMask;
+                bool review = false;
                 if (tileRegion is null)
                 {
                     tileMask = new byte[t.InferWidth * t.InferHeight];
+                    expected = tileMask;
                     hasMask = false;
                 }
                 else
                 {
-                    tileMask = await CleanMaskSuggestion.CreateLocalAsync(area, tileRegion, token, ownedCrop).ConfigureAwait(false);
+                    (tileMask, review) = await CleanMaskSuggestion.ForPageAsync(page, area, tileRegion, token, false, ownedCrop).ConfigureAwait(false);
+                    expected = refineMask ? tileMask.ToArray() : tileMask;
                     if (refineMask && ownedCrop is not null)
                         await Task.Run(() => ResidualInk.Refine(ownedCrop, area, tileRegion, page, tileMask, token), token).ConfigureAwait(false);
                     hasMask = tileMask.Any(v => v != 0);
                 }
                 anyMask |= hasMask;
-                prepared[i] = (t, area, tileMask, hasMask);
+                prepared[i] = (t, area, tileMask, expected, hasMask, review);
             }
         }
         if (!anyMask) return [];
@@ -286,7 +292,7 @@ public static class LocalClean
         for (var i = 0; i < prepared.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            var (t, area, tileMask, hasMask) = prepared[i];
+            var (t, area, tileMask, expected, hasMask, review) = prepared[i];
             if (!hasMask)
             {
                 results[i] = await Task.Run(() => CreateEmptyTileResult(page, area, t, includePreview, predecodedSource), token).ConfigureAwait(false);
@@ -295,21 +301,23 @@ public static class LocalClean
             var tileRegion = ClampRegionToBounds(region, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight) ?? region;
             using var tileBmp = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token).ConfigureAwait(false);
             var inferred = await GenerateForDetectedTextAsync(area, tileRegion, tileMask, token, adaptContext, includePreview: false, tileBmp).ConfigureAwait(false);
-            inferred = VerifyAutoClean(page, tileRegion, area, inferred, tileBmp, token);
+            inferred = VerifyAutoClean(page, tileRegion, area, inferred, tileBmp, expected, token, t);
             results[i] = await Task.Run(() => CropResultToTile(inferred, area, t, includePreview, tileBmp), token).ConfigureAwait(false);
+            if (review) results[i] = results[i] with { ReviewOutline = true };
         }
         return results;
     }
 
     // Validate the entire inference crop before trimming off the tile overlap.
     private static CleanResult VerifyAutoClean(PageDocument page, SourceRegion region, CleanArea area,
-        CleanResult result, SKBitmap? source, CancellationToken token)
+        CleanResult result, SKBitmap? source, byte[] expected, CancellationToken token, CleanTileBounds? tile = null)
     {
         if (region.Kind == TextRegionKind.Balloon)
             result = ResidualInk.RepairDialogue(area, region, page, result, token, source);
-        if (result.Backend != CleanBackend.FlatFill && ResidualInk.Damaged(area, region, result, token, source))
+        var inspection = ResidualInk.Inspect(area, region, result, token, source, result.Backend != CleanBackend.FlatFill, expected, tile);
+        if (inspection.Damaged)
             throw new CleanException("พื้นภาพอาจเสียหายหลัง Clean · เก็บภาพเดิม");
-        return result;
+        return result with { Residue = inspection.Residue };
     }
 
     private static async Task<CleanResult> CleanTileAsync(PageDocument page, SourceRegion region, CleanTileBounds t,
@@ -327,7 +335,7 @@ public static class LocalClean
         }
     }
 
-    private static SourceRegion? ClampRegionToBounds(SourceRegion region, int left, int top, int right, int bottom)
+    internal static SourceRegion? ClampRegionToBounds(SourceRegion region, int left, int top, int right, int bottom)
     {
         var x0 = Math.Max(region.X, left);
         var y0 = Math.Max(region.Y, top);
@@ -430,7 +438,7 @@ public static class LocalClean
                 }
                 composite = Composite(srcSlice, tilePatch);
             }
-            return EncodeResult(tileArea, tilePatch, composite) with { Backend = inferred.Backend, FellBackToCpu = inferred.FellBackToCpu };
+            return EncodeResult(tileArea, tilePatch, composite) with { Backend = inferred.Backend, Residue = inferred.Residue, FellBackToCpu = inferred.FellBackToCpu };
         }
         finally { composite?.Dispose(); }
     }

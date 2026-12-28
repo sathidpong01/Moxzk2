@@ -23,6 +23,7 @@ public sealed partial class MainWindow
         public byte[]? Mask { get; set; }
         public CleanResult? Result { get; set; }
         public string Error { get; set; } = "";
+        public bool ReviewOutline { get; set; }
     }
     private List<CleanBatchItem>? _cleanBatch;
     private CancellationTokenSource? _cleanBatchCancellation;
@@ -86,13 +87,19 @@ public sealed partial class MainWindow
                 try
                 {
                     var area = item.Area ?? await LocalClean.PrepareAsync(item.Target.Page, item.Target.Region, request.Token);
-                    var mask = item.Mask ?? await CleanMaskSuggestion.CreateAsync(area, item.Target.Region, request.Token);
+                    var mask = item.Mask;
+                    var review = item.ReviewOutline;
+                    if (mask is null)
+                        (mask, review) = await CleanMaskSuggestion.ForPageAsync(item.Target.Page, area, item.Target.Region, request.Token);
                     var result = generate ? await LocalClean.GenerateAsync(area, mask, request.Token) : null;
+                    if (result != null)
+                        result = result with { Residue = await Task.Run(() => CleanResidue.Check(area, item.Target.Region, mask, result, request.Token), request.Token) };
                     request.Token.ThrowIfCancellationRequested();
                     if (_closed || _cleanBatch != run || item.State == CleanBatchState.Skipped || !Document.IsCurrentCleanTarget(item.Target)) continue;
                     var bytes = run.Sum(DraftBytes) - DraftBytes(item) + area.Image.Length + mask.Length + (result?.Patch.Image.Length ?? 0) + (result?.Preview.Length ?? 0);
                     if (bytes > MaximumCleanDraftBytes) throw new CleanException("คิวใช้พื้นที่ร่างครบ 64 MiB · เริ่มคิวใหม่โดยเลือกหน้าน้อยลงได้ งานเดิมยังอยู่");
                     item.Area = area; item.Mask = mask; item.Result = result; item.State = generate ? CleanBatchState.Ready : CleanBatchState.Mask;
+                    item.ReviewOutline = review;
                     item.Error = mask.Any(v => v != 0) ? "" : "ไม่พบมาสก์ข้อความ · ระบายเองได้ หรือไม่เลือกกรอบนี้";
                 }
                 catch (OperationCanceledException)
@@ -208,7 +215,7 @@ public sealed partial class MainWindow
             if (item.Result is { } result) { using var input = new MemoryStream(result.Preview); _cleanPreview = new Bitmap(input); }
         }
         CleanPreviewImage.Source = _cleanPreview ?? CleanMask.Original; CleanPageLabel.Text = item.Label;
-        CleanStatus.Text = item.Error.Length > 0 ? item.Error : _cleanBatchFinished ? "คิวนี้จบแล้ว · ใช้ผลที่เลือกและเลิกทำได้ในครั้งเดียว · เริ่มคิวใหม่ได้จากปุ่มประมวลผล" : "ตรวจมาสก์และตัวอย่างเฉพาะกรอบนี้ · เช็กช่องเพื่อรวมผล · ยืนยันใช้ผลที่พร้อมแล้วจบคิวและเลิกทำได้ในครั้งเดียว";
+        CleanStatus.Text = item.Error.Length > 0 ? item.Error : item.Result?.Residue == true ? CleanResidue.Message : item.ReviewOutline ? FreeTextOutline.CheckMessage : _cleanBatchFinished ? "คิวนี้จบแล้ว · ใช้ผลที่เลือกและเลิกทำได้ในครั้งเดียว · เริ่มคิวใหม่ได้จากปุ่มประมวลผล" : "ตรวจมาสก์และตัวอย่างเฉพาะกรอบนี้ · เช็กช่องเพื่อรวมผล · ยืนยันใช้ผลที่พร้อมแล้วจบคิวและเลิกทำได้ในครั้งเดียว";
         _refreshingCleanBatch = false; RefreshCleanState();
     }
     private void CleanBatchIncludedClicked(object? sender, RoutedEventArgs e)

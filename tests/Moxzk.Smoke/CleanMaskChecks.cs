@@ -9,9 +9,11 @@ using Avalonia.Automation.Peers;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Translation;
 using RapidOcr = RapidOcrNet.RapidOcr;
 using SkiaSharp;
@@ -44,6 +46,8 @@ internal static class CleanMaskChecks
         Check(ResidualInk.IsPaperSpeck(SKColors.Black, SKColors.White, SKColors.White), "Black halftone missed.");
         Check(!ResidualInk.IsPaperSpeck(SKColors.Cyan, SKColors.White, SKColors.White), "Coloured art counted as black ink.");
         Check(!ResidualInk.IsPaperSpeck(SKColors.Black, SKColors.Gray, SKColors.Gray), "Dark background counted as paper.");
+        OutlineMaskChecks.Run();
+        CleanResidueChecks.Controls();
         CleanResourceChecks.Run();
         RestoreDetachedTextTail();
         VerifyContourFlatFill();
@@ -264,6 +268,125 @@ internal static class CleanMaskChecks
         UiPump.Wait(window.OpenCleanAsync()); pending = window.SuggestCleanMaskAsync(); doc.LoadProject([page]); UiPump.Wait(pending);
         Check(!doc.IsDirty && !window.FindControl<Button>("CleanApplyButton")!.IsEnabled, "Old suggestion entered a new document.");
         Click(window, "CleanCancelButton"); doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
+    }
+
+    internal static void JapaneseResidue(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        using var http = new HttpClient(new NoCloud());
+        var window = new MainWindow(new TranslationSettingsStore(folder), new GoogleApiClient(http),
+            Path.Combine(folder, "recovery")) { Width = 1440, Height = 900 };
+        window.Show();
+        var doc = window.Document;
+        void Add(int n, int index)
+        {
+            using var input = File.OpenRead($"tests/fixtures/Image Japan/{n}_{n}.webp");
+            using var imported = UiPump.Wait(ImageImport.ReadAsync($"{n}_{n}.webp", input));
+            var region = UiPump.Wait(LocalDetection.DetectAsync(imported.Document))[index].ToSourceRegion();
+            window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(imported.Document with { Regions = [region] }))]);
+        }
+        Add(32, 9);
+        Add(50, 4);
+        UiPump.Wait(window.StartAutomationAsync(doc.Pages.Select(p => p.Id).ToHashSet(),
+            WorkflowRecipe.FullAutomatic.ForSingleStep(WorkflowStep.Clean), inWorkspace: true, singleStep: true));
+        var run = window.AutomationRun!;
+        var page = doc.Pages.First();
+        var r = page.Regions.Single();
+        Console.WriteLine(string.Join(" | ", run.Notes.Select(n => n.Message)));
+        Check(run.Notes.Single().RegionId == r.Id && run.Notes.Single().CleanStamp != null &&
+            doc.Pages.All(p => p.Patches.Length == 1) && run.Jobs.All(run.CanExportStep), "Clean missed residue or blocked next page");
+        run.UpdateResidue(page, r, true);
+        var picker = (ListBox)((Flyout)window.FindControl<Button>("GuidedOpenNotes")!.Flyout!).Content!;
+        var canvas = window.FindControl<PageCanvas>("Canvas")!;
+        var scale = canvas.Scale;
+        picker.SelectedIndex = 0;
+        UiPump.Until(() => doc.SelectedRegionId == r.Id && canvas.Scale > scale);
+        Frame(window, folder, "review");
+        Click(window, "GuidedCompareClean");
+        Check(canvas.CompareOriginal, "Compare");
+        Frame(window, folder, "original");
+        Click(window, "GuidedEditMask");
+        UiPump.Until(() => window.FindControl<Button>("CleanSuggestMaskButton")!.IsEnabled);
+        Click(window, "CleanCancelButton");
+        Check(!canvas.CompareOriginal, "Comparison remained active");
+        Click(window, "GuidedRestoreClean");
+        Check(canvas.PaintMode == PaintTool.Restore, "Restore");
+        canvas.SetPaintTool(PaintTool.None);
+        doc.Undo();
+        Check(doc.Pages.Last().Patches.IsEmpty && picker.ItemCount == 1, "Unrelated page lost note");
+        doc.Undo();
+        Check(doc.Pages.First().Patches.IsEmpty && picker.ItemCount == 0, "Stale Clean note");
+        doc.Redo();
+        doc.Redo();
+        Check(picker.ItemCount == 1, "Missing Clean note");
+        picker.SelectedIndex = 0;
+        Click(window, "GuidedReviewPage");
+        UiPump.Until(() => run.Notes.Single().Reviewed);
+        run.UpdateResidue(page, r, true);
+        Check(run.Notes.Single().Reviewed, "Duplicate retry");
+        UiPump.Until(() => window.FindControl<Button>("GuidedPrimary")!.IsEnabled);
+        Add(26, 7);
+        Add(54, 4);
+        UiPump.Wait(window.StartAutomationAsync(doc.Pages.Skip(2).Select(p => p.Id).ToHashSet(),
+            WorkflowRecipe.FullAutomatic.ForSingleStep(WorkflowStep.Clean), inWorkspace: true, singleStep: true));
+        run = window.AutomationRun!;
+        Console.WriteLine(string.Join(" | ", run.Notes.Select(n => n.Message)));
+        Check(doc.Pages[2].Patches.IsEmpty && doc.Pages[3].Patches.Length == 1 &&
+            run.Notes.Single(n => n.PageId == doc.Pages[2].Id).Message == CleanResidue.Protected &&
+            run.Notes.Single(n => n.PageId == doc.Pages[3].Id).Message == CleanResidue.Message, "Empty or clipped glyph");
+        picker.SelectedIndex = 0;
+        Frame(window, folder, "empty");
+        picker.SelectedIndex = 1;
+        Frame(window, folder, "fringe");
+        doc.MarkSaved(doc.CaptureSnapshot());
+        window.Close();
+        Console.WriteLine("PASS Japanese residue, zoom, compare, mask, restore, undo, redo, acceptance and retry");
+    }
+
+    internal static void JapaneseOutline(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        using var input = File.OpenRead("tests/fixtures/Image Japan/50_50.webp");
+        using var imported = UiPump.Wait(ImageImport.ReadAsync("50_50.webp", input));
+        var region = UiPump.Wait(LocalDetection.DetectAsync(imported.Document))[4].ToSourceRegion();
+        Check(region.Kind == TextRegionKind.FreeText && region.X == 197 && region.Y == 1024, "Japanese fixture changed");
+        var page = imported.Document with { Regions = [region] };
+        var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+        var baseline = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, useGpu: false));
+        using var http = new HttpClient(new NoCloud());
+        var window = new MainWindow(new TranslationSettingsStore(folder), new GoogleApiClient(http));
+        window.Show();
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
+        var doc = window.Document;
+        doc.SelectRegion(region.Id);
+        doc.MarkSaved(doc.CaptureSnapshot());
+        UiPump.Wait(window.OpenCleanAsync());
+        UiPump.Wait(window.SuggestCleanMaskAsync());
+        var editor = window.FindControl<CleanMaskCanvas>("CleanMask")!;
+        var mask = editor.CaptureMask();
+        Check(mask.Count(v => v != 0) > baseline.Count(v => v != 0) && !doc.IsDirty, "Missing Japanese outline");
+        UiPump.Wait(window.GenerateCleanAsync());
+        Frame(window, folder, "single");
+        Click(window, "CleanApplyButton");
+        var patch = doc.SelectedPage!.Patches.Single();
+        doc.Undo();
+        Check(doc.SelectedPage!.Patches.IsEmpty && !doc.IsDirty, "Single Clean undo");
+        UiPump.Wait(window.PrepareCleanPagesAsync(new HashSet<Guid> { page.Id }));
+        Check(editor.CaptureMask().SequenceEqual(mask), "Japanese single/batch masks differ");
+        Click(window, "CleanGenerateBatchButton");
+        UiPump.Until(() => window.FindControl<Button>("CleanApplyBatchButton")!.IsEnabled &&
+            window.FindControl<ListBox>("CleanBatchResults")!.IsEnabled);
+        Frame(window, folder, "batch");
+        Click(window, "CleanApplyBatchButton");
+        UiPump.Until(() => !window.FindControl<Border>("CleanPrompt")!.IsVisible);
+        Check(doc.SelectedPage!.Patches.Single().Image.Span.SequenceEqual(patch.Image.Span), "Single/batch patch mismatch");
+        doc.Undo();
+        Check(doc.SelectedPage!.Patches.IsEmpty && !doc.IsDirty, "Batch undo");
+        doc.Redo();
+        Check(doc.SelectedPage!.Patches.Length == 1 && doc.SelectedPage.Artwork.Equals(page.Artwork), "Batch redo");
+        doc.MarkSaved(doc.CaptureSnapshot());
+        window.Close();
+        Console.WriteLine("PASS Japanese 50-5 single/batch mask, LaMa, patch identity and undo/redo");
     }
 
     private static void OwnerPage(string directory, string? artifacts)
