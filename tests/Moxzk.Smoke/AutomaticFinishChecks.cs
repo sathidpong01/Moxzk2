@@ -9,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Processing;
@@ -33,6 +34,20 @@ internal static class AutomaticFinishChecks
         var mark = new SourceRegion(Guid.NewGuid(), 10, 10, 17, 11) { Kind = TextRegionKind.FreeText };
         var page = new PageDocument(Guid.NewGuid(), "mark.png", default, 400, 400, []) { Regions = [mark] };
         var recipe = WorkflowRecipe.FullAutomatic with { Translate = StepPolicy.Skip };
+        var text = new TextObject(Guid.NewGuid(), 10, 10, 17, 11, Text: "แปลแล้ว");
+        var aside = mark with { Kind = TextRegionKind.Aside, Source = "文字", TextId = text.Id };
+        var old = page with { Regions = [aside], Texts = [text],
+            Evidence = page.Evidence with { Read = page.Evidence.Read.Add(mark.Id, FrameWork.Geometry(mark)) } };
+        var recover = new WorkflowRun { SingleStep = true, MissingCleanOnly = true, Recipe = recipe.ForSingleStep(WorkflowStep.Clean) };
+        Check(MainWindow.CanClean(recover, old, aside) && !MainWindow.CanClean(recover, old, aside with { X = 11 }) &&
+            !MainWindow.CanClean(recover, page, mark), "Missing Clean must distinguish classification from moved or untranslated text.");
+        using var pixels = new SKBitmap(256, 256);
+        pixels.Erase(SKColors.Transparent);
+        pixels.SetPixel(26, 20, SKColors.White);
+        using var png = pixels.Encode(SKEncodedImageFormat.Png, 100);
+        var painted = old with { Paint = [new PaintTile(0, 0, png.ToArray())] };
+        Check(LocalClean.HasBrushPaint(painted, aside, default) &&
+            !LocalClean.HasBrushPaint(painted, aside with { X = 27 }, default), "Brush protection must use pixels within the frame.");
         var combined = new WorkflowRun { Recipe = recipe };
         foreach (var region in new[] { mark, mark with { Kind = TextRegionKind.Balloon },
             mark with { Kind = TextRegionKind.SoundEffect }, mark with { Height = 120 }, mark with { Source = "読める" } })
@@ -244,6 +259,20 @@ internal static class AutomaticFinishChecks
             Check(window.AutomationRun!.Pages.SequenceEqual([newPage.Id]) && visited.Skip(20).All(j => j.Item1 == newPage.Id) &&
                 window.Document.Pages.Take(retained.Length).SequenceEqual(retained) && handler.Calls == calls + 1,
                 "Starting a reimported page reprocessed finished pages or missed the new page.");
+
+            Close();
+            window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "missing-clean"));
+            window.Show();
+            using (var image = new MemoryStream(oldPage.Artwork.ToArray()))
+                window.AddImages([UiPump.Wait(ImageImport.ReadAsync(oldPage.Name, image))]);
+            var callsBeforeClean = handler.Calls;
+            var menu = (MenuFlyout)window.FindControl<Button>("GuidedSingleStep")!.Flyout!;
+            menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "MissingClean"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            UiPump.Until(() => window.AutomationRun is { Complete: true });
+            Check(window.AutomationRun is { MissingCleanOnly: true } cleanRun &&
+                cleanRun.Jobs.All(j => j.Step == WorkflowStep.Clean) && handler.Calls == callsBeforeClean &&
+                window.Document.Pages.All(p => p.Patches.IsEmpty), "Missing Clean launched another stage or touched untranslated pages.");
             Console.WriteLine("PASS: hands-off completion, overlapping Clean masks and export pixels, mixed readiness, progress, optional review, Canvas correction, and a fresh run for a reimported image.");
         }
         finally { store.DeleteKey(); Close(); }

@@ -349,6 +349,13 @@ public sealed partial class MainWindow
     {
         var run = _automationRun!;
         var regions = page.Regions.Where(r => CanClean(run, page, r)).ToArray();
+        if (run.MissingCleanOnly && !page.Paint.IsEmpty && regions.Length > 0)
+        {
+            var painted = await Task.Run(() => regions.Where(r => LocalClean.HasBrushPaint(page, r, token)).ToHashSet(), token);
+            foreach (var r in painted)
+                run.Note(page.Id, r.Id, WorkflowStep.Clean, "ข้ามกรอบที่มีรอย Brush · เก็บภาพเดิมไว้");
+            regions = regions.Where(r => !painted.Contains(r)).ToArray();
+        }
         if (regions.Length == 0) return null;
         var entries = job.Draft?.Clean.Where(entry => regions.Any(region => region.Id == entry.Region.Id)).ToList() ?? [];
         var pending = regions.Where(r => !entries.Any(e => e.Region.Id == r.Id)).ToArray();
@@ -592,7 +599,7 @@ public sealed partial class MainWindow
     {
         if (region.Kind == TextRegionKind.BackgroundText) return false;
         // A standalone manual Clean can intentionally clear artwork before lettering.
-        var automatic = run.McpStep || run.InWorkspace && !run.SingleStep && run.Recipe.Clean == StepPolicy.Automatic || run.Recipe.Translate != StepPolicy.Skip ||
+        var automatic = run.MissingCleanOnly || run.McpStep || run.InWorkspace && !run.SingleStep && run.Recipe.Clean == StepPolicy.Automatic || run.Recipe.Translate != StepPolicy.Skip ||
             run.Recipe.Clean == StepPolicy.Automatic &&
                 (run.Recipe.Read != StepPolicy.Skip || run.Recipe.Detect != StepPolicy.Skip ||
                  run.InWorkspace && !run.SingleStep && run.Settings.McpEnabled);

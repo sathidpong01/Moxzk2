@@ -38,6 +38,12 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         patch.X, patch.Y, patch.Width, patch.Height, Image = Convert.ToHexString(SHA256.HashData(patch.Image.Span))
     }));
     internal static string Geometry(SourceRegion r) => PageTranslation.Hash(new { r.X, r.Y, r.Width, r.Height, r.TextShape, r.Kind, r.Balloon });
+    // Translation can classify OCR free text without changing its bounds or quadrilateral.
+    internal static bool MatchesRead(SourceRegion r, string stamp) =>
+        stamp == Geometry(r) ||
+        (r.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect &&
+         stamp == Geometry(r with { Kind = TextRegionKind.FreeText }));
+
     internal static FitProof FitBasis(PageDocument page, TextObject t, bool manual)
     {
         var region = page.Regions.FirstOrDefault(r => r.TextId == t.Id);
@@ -75,7 +81,7 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         var source = r?.Source ?? t!.Source;
         bool blank = string.IsNullOrWhiteSpace(source);
         bool translated = !string.IsNullOrWhiteSpace(t?.Text);
-        bool moved = r != null && page.Evidence.Read.TryGetValue(r.Id, out var geometry) && geometry != Geometry(r);
+        bool moved = r != null && page.Evidence.Read.TryGetValue(r.Id, out var geometry) && !MatchesRead(r, geometry);
         bool stale = translated && (TranslationBasis.Changed(page, t!, source) || moved);
         var read = recipe.Read == StepPolicy.Skip || r == null ? WorkState.Skipped :
             moved || blank && translated ? WorkState.Review : blank ? WorkState.Pending : WorkState.Done;
@@ -97,7 +103,7 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         var r = page.Regions.FirstOrDefault(r => r.TextId == t.Id);
         return !string.IsNullOrWhiteSpace(t.Text) && r?.Kind != TextRegionKind.BackgroundText &&
             !TranslationBasis.Changed(page, t, r?.Source ?? t.Source) &&
-            (r == null || !page.Evidence.Read.TryGetValue(r.Id, out var geometry) || geometry == Geometry(r)) &&
+            (r == null || !page.Evidence.Read.TryGetValue(r.Id, out var geometry) || MatchesRead(r, geometry)) &&
             (!page.Evidence.Fit.TryGetValue(t.Id, out var fit) ||
                 !fit.Manual && fit.Content != TranslationBasis.Stamp(t.Text) && fit.Layout == FitBasis(page, t, false).Layout);
     }

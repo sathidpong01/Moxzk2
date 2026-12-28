@@ -128,6 +128,7 @@ public sealed class WorkflowRun
     public bool ReplaceTranslations { get; init; }
     public bool CompareSource { get; init; }
     public bool InWorkspace { get; init; }
+    public bool MissingCleanOnly { get; init; }
     public bool SingleStep { get; init; }
     public bool McpStep { get; init; }
     public TimeSpan? ProcessingTime { get; set; }
@@ -164,7 +165,7 @@ public sealed class WorkflowRun
                 Notes.Any(n => n.PageId == job.PageId && n.Step == job.Step && n.Message == job.Error && n.Reviewed)));
 
     public static WorkflowRun Create(Guid documentId, Guid[] pages, AppPreferences settings, WorkflowRecipe recipe,
-        bool replace = false, bool compare = false, bool inWorkspace = false, Guid? credentialProfileId = null, bool singleStep = false, bool mcpStep = false)
+        bool replace = false, bool compare = false, bool inWorkspace = false, Guid? credentialProfileId = null, bool singleStep = false, bool mcpStep = false, bool missingCleanOnly = false)
     {
         recipe.Validate(requireWork: true); settings.Validate();
         if (pages.Length is < 1 or > 1000 || pages.Any(p => p == Guid.Empty) || pages.Distinct().Count() != pages.Length)
@@ -173,7 +174,7 @@ public sealed class WorkflowRun
             ? Enum.GetValues<WorkflowStep>().SelectMany(s => pages.Select(p => (Page: p, Step: s)))
             : pages.SelectMany(p => Enum.GetValues<WorkflowStep>().Select(s => (Page: p, Step: s)));
         return new() { DocumentId = documentId, Pages = pages, Settings = settings, Recipe = recipe, CredentialProfileId = credentialProfileId,
-            ReplaceTranslations = replace, CompareSource = compare, InWorkspace = inWorkspace, SingleStep = singleStep, McpStep = mcpStep,
+            ReplaceTranslations = replace, CompareSource = compare, InWorkspace = inWorkspace, SingleStep = singleStep, McpStep = mcpStep, MissingCleanOnly = missingCleanOnly,
             Jobs = jobs.Where(j => recipe.Policy(j.Step) != StepPolicy.Skip).Select(j => new WorkflowJob { PageId = j.Page, Step = j.Step }).ToList() };
     }
     public WorkflowJob? Next()

@@ -42,8 +42,9 @@ public sealed partial class MainWindow
 
     private async void GuidedSingleStepClicked(object? sender, RoutedEventArgs e)
     {
-        if (!GuidedSingleStep.IsEnabled || sender is not MenuItem { Tag: string name } ||
-            !Enum.TryParse<WorkflowStep>(name, out var step)) return;
+        if (!GuidedSingleStep.IsEnabled || sender is not MenuItem { Tag: string name }) return;
+        var missing = name == "MissingClean";
+        if (!Enum.TryParse<WorkflowStep>(missing ? nameof(WorkflowStep.Clean) : name, out var step)) return;
         if (step == WorkflowStep.Translate && !IsGoogleApiEnabled) return;
         if (step == WorkflowStep.Read && GuidedRecipe.Reader == ReadingEngine.Google && !IsGoogleApiEnabled) return;
         var pages = GuidedPages.ToHashSet();
@@ -51,7 +52,8 @@ public sealed partial class MainWindow
         GuidedSingleStep.Flyout?.Hide();
         if (GuidedPrerequisite(recipe, explicitGoogleTranslate: step == WorkflowStep.Translate).Length != 0)
         { TranslationSettingsClicked(null, e); return; }
-        await GuidedCommandAsync(() => StartAutomationAsync(pages, recipe, inWorkspace: true, singleStep: true));
+        await GuidedCommandAsync(() => StartAutomationAsync(pages, recipe, inWorkspace: true, singleStep: true,
+            missingCleanOnly: missing));
     }
 
     private static string SingleStepSummary(WorkflowRun run)

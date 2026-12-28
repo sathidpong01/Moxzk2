@@ -115,6 +115,26 @@ public static class LocalClean
         !string.IsNullOrWhiteSpace(region.Source) && region.TextId is { } id &&
         page.Texts.Any(t => t.Id == id && !string.IsNullOrWhiteSpace(t.Text));
 
+    internal static bool HasBrushPaint(PageDocument page, SourceRegion region, CancellationToken token)
+    {
+        foreach (var tile in page.Paint)
+        {
+            token.ThrowIfCancellationRequested();
+            int left = Math.Max(0, (int)Math.Floor(region.X) - tile.X);
+            int top = Math.Max(0, (int)Math.Floor(region.Y) - tile.Y);
+            int right = Math.Min(PaintTile.Extent(tile.X, page.PixelWidth), (int)Math.Ceiling(region.X + region.Width) - tile.X);
+            int bottom = Math.Min(PaintTile.Extent(tile.Y, page.PixelHeight), (int)Math.Ceiling(region.Y + region.Height) - tile.Y);
+            if (left >= right || top >= bottom) continue;
+            using var stream = Imaging.SkiaBuffers.OpenReadStream(tile.Image);
+            using var bitmap = SKBitmap.Decode(stream);
+            if (bitmap == null || bitmap.Width < right || bitmap.Height < bottom) return true;
+            for (int y = top; y < bottom; y++)
+                for (int x = left; x < right; x++)
+                    if (bitmap.GetPixel(x, y).Alpha != 0) return true;
+        }
+        return false;
+    }
+
     internal static bool NeedsClean(PageDocument page, SourceRegion region) =>
         region.Kind != TextRegionKind.BackgroundText && HasReplacement(page, region) &&
         FrameWork.Evaluate(page, region, page.Texts.First(t => t.Id == region.TextId),

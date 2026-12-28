@@ -340,7 +340,7 @@ public static class PageTranslation
             var target = new TranslationTarget(documentId, page.Id, text?.Id, r.Source, text?.Text ?? "", r.Id);
             return new DialogueFrame(r.Id, r.Source, target.Text,
                 selected == r.Id || selected is null && (replaceExisting || !page.Evidence.Read.TryGetValue(r.Id, out var read) ||
-                    read == FrameWork.Geometry(r)) && (r.Kind != TextRegionKind.BackgroundText || text is not null) &&
+                    FrameWork.MatchesRead(r, read)) && (r.Kind != TextRegionKind.BackgroundText || text is not null) &&
                 (replaceExisting || string.IsNullOrWhiteSpace(target.Text)), target, r.Kind);
         }).Concat(page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source))
             .OrderBy(t => t.Y).ThenBy(t => t.X).ThenBy(t => t.Id).Select(t =>

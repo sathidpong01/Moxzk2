@@ -436,6 +436,7 @@
                           <MenuItem Name="GuidedSingleDetect" Header="ตรวจกรอบ" Tag="Detect" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleRead" Header="อ่านต้นฉบับ" Tag="Read" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleTranslate" Header="แปลภาษา · Google" Tag="Translate" Click="GuidedSingleStepClicked" />
+                          <MenuItem Name="GuidedMissingClean" Header="Clean เฉพาะที่ตกหล่น · ข้ามกรอบที่ทาสีแล้ว" Tag="MissingClean" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleClean" Header="ลบข้อความบนภาพ" Tag="Clean" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedReflow" Header="จัดไทยตามบอลลูน" Click="GuidedReflowClicked"
                                     ToolTip.Tip="จัดตำแหน่ง ขนาด และบรรทัดใหม่ รวมกรอบที่เคยขยับเอง · ย้อนกลับได้ทีละหน้า" />

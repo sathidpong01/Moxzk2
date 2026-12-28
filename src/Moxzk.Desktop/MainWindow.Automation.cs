@@ -184,7 +184,7 @@ public sealed partial class MainWindow
     }
 
     public async Task StartAutomationAsync(IReadOnlySet<Guid> pageIds, WorkflowRecipe recipe, bool replace = false, bool compare = false,
-        bool inWorkspace = false, bool singleStep = false, bool mcpStep = false)
+        bool inWorkspace = false, bool singleStep = false, bool mcpStep = false, bool missingCleanOnly = false)
     {
         if (IsProcessing || _guidedPreparingWork || !BatchAvailable) return;
         CommitPendingEdits(); recipe.Validate(requireWork: true);
@@ -210,7 +210,7 @@ public sealed partial class MainWindow
             ResetAutomation();
             _pageWorkflow = null; _removedAutomationPages.Clear(); _automationLatest = true;
             _automationRun = WorkflowRun.Create(documentId, pages.Select(p => p.Id).ToArray(), settings, recipe,
-                replace, compare, inWorkspace, credentialProfile, singleStep, mcpStep);
+                replace, compare, inWorkspace, credentialProfile, singleStep, mcpStep, missingCleanOnly);
             if (previous?.DocumentId == documentId)
             {
                 _automationRun.CompletedPages.UnionWith(Document.Pages.Where(p => previous.CompletedPages.Contains(p.Id)).Select(p => p.Id));
@@ -407,6 +407,12 @@ public sealed partial class MainWindow
         WorkflowStep.Translate => PageTranslation.Hash(new { source = PageTranslation.SourceStamp(page), Document.Story.Notes, Document.Story.Glossary, Document.Story.Accumulate,
             images = _automationRun?.Recipe.Images is { } mode && mode != ImageInputMode.None ? GoogleImageInput.Stamp(page, TranslationVisualRegions(page, PageTranslation.Frames(Document.DocumentId, page, replaceExisting: _automationRun.ReplaceTranslations)), mode == ImageInputMode.Page) : "",
             prefix = PageTranslation.Reference(Document.Pages, Document.Story, page.Id, _automationRun?.Settings.Google.Language ?? "th").PrefixStamp }),
+        WorkflowStep.Clean when _automationRun?.MissingCleanOnly == true => PageTranslation.Hash(new
+        {
+            image = ArtworkHash(page), page.Regions, lettering = page.Texts.Select(t => new { t.Id, t.Text }),
+            patches = page.Patches.Select(p => new { p.Id, hash = FrameWork.Part(p) }),
+            paint = page.Paint.Select(t => new { t.X, t.Y, hash = Convert.ToHexString(SHA256.HashData(t.Image.Span)) })
+        }),
         WorkflowStep.Clean => PageTranslation.Hash(new { image = ArtworkHash(page), regions = page.Regions.Select(r => new { r.Id, r.X, r.Y, r.Width, r.Height, r.Kind, r.TextId, r.Source }), lettering = page.Texts.Select(t => new { t.Id, t.Text }), patches = page.Patches.Select(p => new { p.Id, p.X, p.Y, p.Width, p.Height, hash = Convert.ToHexString(SHA256.HashData(p.Image.Span)) }) }),
         _ => PageTranslation.Hash(page.Texts)
     };
