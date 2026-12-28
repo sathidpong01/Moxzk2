@@ -108,11 +108,13 @@ public sealed partial class MainWindow : Window
         InitializePageDrop();
         InitializeWorkspacePanels();
         InitializeWorkspaceFeedback();
+        InitializeAngleControls();
         foreach (var button in new[] { GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
             {
                 if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
                 {
+                    if (button == GeometryButton) CancelAnglePreview();
                     button.Flyout!.Hide();
                     e.Handled = true;
                 }
@@ -476,6 +478,8 @@ public sealed partial class MainWindow : Window
         PositionY.Value = (decimal)y;
         BoxWidth.Value = (decimal)width;
         BoxHeight.Value = (decimal)height;
+        AngleTools.IsVisible = region == null && text != null;
+        SyncAngle(text);
         SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
             (kind switch
             {

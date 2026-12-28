@@ -151,8 +151,8 @@ public static class ProjectFile
                 p.Paint is { IsDefault: true } || (manifest.Version >= 10) != (p.Paint is not null)) ||
             archive.Entries.Count != manifest.Pages.Length + 1L + manifest.Pages.Sum(p => (long)(p.Patches?.Length ?? 0) + (p.Paint?.Length ?? 0)))
             throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
-        if (manifest.Version < 15 && manifest.Pages.Any(p => p.TranslationSources != null || p.Evidence != null) ||
-            manifest.Version == 15 && !manifest.Pages.Any(p => p.TranslationSources is { IsEmpty: false } || p.Evidence != null))
+        if (manifest.Version < 15 && manifest.Pages.Any(p => p.TranslationSources != null || p.Evidence != null || !p.Texts.IsDefault && p.Texts.Any(t => t?.Angle != null)) ||
+            manifest.Version == 15 && !manifest.Pages.Any(p => p.TranslationSources is { IsEmpty: false } || p.Evidence != null || !p.Texts.IsDefault && p.Texts.Any(t => t?.Angle != null)))
             throw new InvalidDataException("ข้อมูลต้นฉบับที่ใช้แปลไม่ตรงกับเวอร์ชันโปรเจกต์");
         var result = ImmutableArray.CreateBuilder<PageDocument>(manifest.Pages.Length);
         long total = 0;
@@ -291,7 +291,7 @@ public static class ProjectFile
             foreach (var text in page.Texts)
             {
                 CheckData(text is not null && text.Id != Guid.Empty && objectIds.Add(text.Id) && text.Source is not null && text.Text is not null &&
-                    (text.Wrap is null || text.Wrap.Valid()) &&
+                    (text.Angle is null or >= -180 and < 180) && (text.Wrap is null || text.Wrap.Valid()) &&
                     text.Source.Length <= 1_000_000 && text.Text.Length <= 1_000_000 && !string.IsNullOrWhiteSpace(text.FontFamily) && text.FontFamily.Length <= 512 &&
                     double.IsFinite(text.X) && double.IsFinite(text.Y) && double.IsFinite(text.Width) && double.IsFinite(text.Height) &&
                     double.IsFinite(text.FontSize) && double.IsFinite(text.LineSpacing) && text.X >= 0 && text.Y >= 0 && text.Width > 0 && text.Height > 0 &&

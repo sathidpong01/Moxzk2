@@ -838,6 +838,14 @@
                                 <NumericUpDown Grid.Row="3" Name="BoxWidth" Minimum="1" ValueChanged="GeometryChanged" AutomationProperties.Name="ความกว้างของกรอบที่เลือก" />
                                 <NumericUpDown Grid.Row="3" Grid.Column="2" Name="BoxHeight" Minimum="1" ValueChanged="GeometryChanged" AutomationProperties.Name="ความสูงของกรอบที่เลือก" />
                               </Grid>
+                              <StackPanel Name="AngleTools" Spacing="6" IsVisible="False">
+                                <Grid ColumnDefinitions="*,100">
+                                  <TextBlock Text="มุมข้อความ (°)" VerticalAlignment="Center" />
+                                  <NumericUpDown Grid.Column="1" Name="AngleInput" Minimum="-180" Maximum="180" Increment="1" FormatString="0.##" AutomationProperties.Name="มุมข้อความเป็นองศา" />
+                                </Grid>
+                                <Slider Name="AngleSlider" Minimum="-180" Maximum="180" SmallChange="1" LargeChange="15" AutomationProperties.Name="หมุนข้อความตามเข็มนาฬิกา" />
+                                <Button Name="HorizontalText" Content="คืนแนวนอน" Click="ResetAngleClicked" />
+                              </StackPanel>
                             </StackPanel>
                           </Flyout>
                         </Button.Flyout>

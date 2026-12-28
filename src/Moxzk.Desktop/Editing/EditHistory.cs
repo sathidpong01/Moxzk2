@@ -8,7 +8,7 @@ internal enum EditKind
     AddText, EditText, EditSource, MoveText, ResizeText, RemoveText, ArrangeText,
     Typography, FontSize, LineSpacing, OutlineWidth, TextColor, OutlineColor,
     ApplyTypography, Fit, ReplaceText, Read, Translate, Clean, Paint, ErasePaint, RestoreClean,
-    Story, Workflow, GroupedEdit, AssistantLettering, KeepTranslation
+    Story, Workflow, GroupedEdit, AssistantLettering, KeepTranslation, RotateText
 }
 
 internal readonly record struct EditAction(EditKind Kind, Guid? PageId = null, int Count = 0);
@@ -73,6 +73,7 @@ public sealed partial class EditorDocument
 
     private static EditKind DescribeTextChange(TextObject previous, TextObject next)
     {
+        if (previous.Angle != next.Angle) return EditKind.RotateText;
         if (previous.Text != next.Text) return EditKind.EditText;
         if (previous.Source != next.Source) return EditKind.EditSource;
         if (previous.Width != next.Width || previous.Height != next.Height) return EditKind.ResizeText;

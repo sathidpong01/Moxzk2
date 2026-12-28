@@ -22,6 +22,9 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
     public const string DefaultFontFamily = "Segoe UI";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BalloonWrap? Wrap { get; init; }
+    // Null is untouched. Zero is an explicit horizontal choice.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Angle { get; init; }
     public static readonly double MaximumOutlineWidth = double.BitDecrement((double)decimal.MaxValue);
     public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
     internal static bool IsValidFontFamily(string? family)
@@ -37,7 +40,7 @@ public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Art
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts)
 {
     public PageEvidence Evidence { get; init; } = PageEvidence.Empty;
-    [JsonIgnore] public bool HasEvidence => Evidence.HasData || !TranslationSources.IsEmpty;
+    [JsonIgnore] public bool HasEvidence => Evidence.HasData || !TranslationSources.IsEmpty || Texts.Any(t => t.Angle.HasValue);
     public ImmutableDictionary<Guid, string> TranslationSources { get; init; } = ImmutableDictionary<Guid, string>.Empty;
     public ImmutableArray<SourceRegion> Regions { get; init; } = [];
     public ImmutableArray<CleanPatch> Patches { get; init; } = [];
@@ -396,6 +399,8 @@ public sealed partial class EditorDocument
         if (HasMultipleTexts) return;
         if (SelectedPage is not { } page || SelectedText is not { } previous || previous.Id != text.Id || previous == text)
             return;
+        if (text.Angle is { } angle) text = text with { Angle = Imaging.LetteringAngle.Normalize(angle) };
+        if (previous == text) return;
         ValidateText(page, text);
         var action = DescribeTextChange(previous, text);
         var regions = page.Regions;
@@ -619,7 +624,7 @@ public sealed partial class EditorDocument
         if (kind == EditKind.RemoveText)
             page = page with { Evidence = page.Evidence with { Fit = page.Evidence.Fit.RemoveRange(
                 previous.Texts.Select(t => t.Id).Except(page.Texts.Select(t => t.Id))) } };
-        if (kind is EditKind.MoveText or EditKind.ResizeText or EditKind.Typography or EditKind.FontSize or EditKind.LineSpacing
+        if (kind is EditKind.RotateText or EditKind.MoveText or EditKind.ResizeText or EditKind.Typography or EditKind.FontSize or EditKind.LineSpacing
             or EditKind.OutlineWidth or EditKind.TextColor or EditKind.OutlineColor or EditKind.Fit)
             page = page.RecordFit(page.Texts.Where(t => !previous.Texts.Contains(t)), kind != EditKind.Fit);
         Apply(Pages.Replace(previous, page), new(kind, page.Id));

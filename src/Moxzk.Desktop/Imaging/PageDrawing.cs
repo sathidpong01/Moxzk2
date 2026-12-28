@@ -94,10 +94,12 @@ internal static class PageDrawing
             foreach (var original in page.Texts)
             {
                 var bounds = new Rect(original.X, original.Y, original.Width, original.Height);
-                if (visibleArea is { } visible && !visible.Intersects(bounds.Inflate(original.OutlineWidth + 1))) continue;
+                if (visibleArea is { } visible && !visible.Intersects(original.RotatedBounds().Inflate(original.OutlineWidth + 1))) continue;
                 var text = previewColor?.Invoke(original) ?? original;
                 var shaped = layout(text);
-                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), pageBounds, bounds, prepareOutline, outlineBrush);
+                using var rotation = context.PushTransform(text.Rotation());
+                var clip = text.Angle.GetValueOrDefault() == 0 ? pageBounds : pageBounds.TransformToAABB(text.Rotation(true));
+                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), clip, bounds, prepareOutline, outlineBrush);
             }
     }
 }

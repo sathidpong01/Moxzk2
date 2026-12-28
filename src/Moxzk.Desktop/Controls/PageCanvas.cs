@@ -132,7 +132,7 @@ public sealed partial class PageCanvas : Control
 
     internal TextObject? LetteringAt(Point point) => TextAtPagePosition(ScreenToPage(point));
 
-    private TextObject? TextAtPagePosition(Point position) => _page?.Texts.LastOrDefault(text => TextBounds(text).Contains(position));
+    private TextObject? TextAtPagePosition(Point position) => _page?.Texts.LastOrDefault(text => TextBounds(text).Contains(text.Rotation(true).Transform(position)));
 
     internal void SetSearchHighlight(string query, SearchField field, bool matchCase, Guid? objectId = null, int offset = 0)
     {
@@ -227,7 +227,7 @@ public sealed partial class PageCanvas : Control
         Rect? group = null;
         foreach (var text in selection)
         {
-            var bounds = TextBounds(text);
+            var bounds = text.RotatedBounds();
             var screen = new Rect(PageToScreen(bounds.TopLeft), PageToScreen(bounds.BottomRight));
             if (viewport.Intersects(screen)) group = group?.Union(screen) ?? screen;
         }
@@ -354,6 +354,8 @@ public sealed partial class PageCanvas : Control
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
             var page = _movePreview ?? _page;
+            if (AnglePreview is { } previewAngle && page.Texts.FirstOrDefault(t => t.Id == previewAngle.Id) is { } original)
+                page = page with { Texts = page.Texts.Replace(original, previewAngle) };
             if (LetteringResizePreview is { } resized)
                 page = page with { Texts = page.Texts.Replace(_dragStart!, resized) };
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
@@ -406,7 +408,8 @@ public sealed partial class PageCanvas : Control
             foreach (var text in page.Texts)
             {
                 var bounds = TextBounds(text);
-                if (!visible.Intersects(bounds)) continue;
+                if (!visible.Intersects(text.RotatedBounds())) continue;
+                using var rotation = context.PushTransform(text.Rotation());
                 var selected = singleSelectedId == text.Id || selectedIds?.Contains(text.Id) == true;
                 var layout = GetLayout(text);
                 if (_search.Field == SearchField.Lettering && HasSearchMatch(text.Text))
@@ -426,6 +429,7 @@ public sealed partial class PageCanvas : Control
         }
     }
 
+    internal TextObject? AnglePreview { get; set; }
     internal bool ShowFrameWork { get; set; } = true;
     internal Processing.WorkflowRecipe FrameRecipe { get; set; } = Processing.WorkflowRecipe.FullAutomatic;
     private readonly FormattedText _reviewLabel = new("ตรวจกรอบ", System.Globalization.CultureInfo.CurrentCulture,
@@ -446,7 +450,7 @@ public sealed partial class PageCanvas : Control
             var changed = TranslationBasis.Changed(page, text, region?.Source ?? text.Source);
             if (!changed && !review.Contains(region?.Id ?? text.Id)) continue;
             var rect = region != null && (RegionMode || region.Id == _document?.SelectedRegionId)
-                ? RegionBounds(region) : TextBounds(text);
+                ? RegionBounds(region) : text.RotatedBounds();
             if (!rect.Intersects(visible)) continue;
             var label = _document?.SelectedTextId == text.Id ? changed ? _changedLabel : _reviewLabel : _changedMarker;
             double width = label.Width + 12, height = label.Height + 4;
@@ -569,7 +573,7 @@ public sealed partial class PageCanvas : Control
                 var additive = e.KeyModifiers.HasFlag(KeyModifiers.Control);
                 var selected = _document.SelectedText;
                 _resizing = !additive && !_document.HasMultipleTexts && _document.SelectedRegionId is null &&
-                    selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
+                    selected is not null && ((Vector)(PageToScreen(selected.Rotation().Transform(TextBounds(selected).BottomRight)) - point.Position)).Length <= 10;
                 var hit = _resizing ? selected : TextAtPagePosition(position);
                 if (additive && hit is not null)
                 {
@@ -684,12 +688,17 @@ public sealed partial class PageCanvas : Control
         static double ResizeAxis(double start, double change, double available) => change == 0 ? start :
             Math.Clamp(start + change, Math.Min(24, Math.Min(start, available)), available);
 
+        delta = text.RotateDelta(delta, true);
         var width = ResizeAxis(text.Width, delta.X, page.PixelWidth - text.X);
         var height = ResizeAxis(text.Height, delta.Y, page.PixelHeight - text.Y);
         if (width == text.Width && height == text.Height) return null;
         var scale = Math.Sqrt(width / text.Width * (height / text.Height));
         var size = Math.Clamp(text.FontSize * scale, Math.Min(TextFitting.MinimumAutomaticFontSize, text.FontSize), 999);
-        return text with { Width = width, Height = height, FontSize = size };
+        var half = new Vector((width - text.Width) / 2, (height - text.Height) / 2);
+        var shift = text.RotateDelta(half, false) - half;
+        return text with { Width = width, Height = height, FontSize = size,
+            X = Math.Clamp(text.X + shift.X, 0, Math.Max(0, page.PixelWidth - width)),
+            Y = Math.Clamp(text.Y + shift.Y, 0, Math.Max(0, page.PixelHeight - height)) };
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -894,7 +903,7 @@ public sealed partial class PageCanvas : Control
     }
     private static Rect TextBounds(TextObject text) => new(text.X, text.Y, text.Width, text.Height);
     private IEnumerable<Guid> SelectionIn(Rect bounds) => _selectionBase.Concat(
-        _page?.Texts.Where(t => bounds.Intersects(TextBounds(t))).Select(t => t.Id) ?? []);
+        _page?.Texts.Where(t => t.Intersects(bounds)).Select(t => t.Id) ?? []);
     private static Rect RegionBounds(SourceRegion region) => new(region.X, region.Y, region.Width, region.Height);
     private Rect HandleBounds(Rect bounds) => new(bounds.BottomRight - new Vector(4 / Scale, 4 / Scale), new Size(8 / Scale, 8 / Scale));
     public void ClearLayouts()
