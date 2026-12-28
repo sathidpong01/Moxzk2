@@ -168,7 +168,7 @@ internal static class CleanPhase1Checks
         Check(LocalClean.HasMatchingPatch(patchedPage, region) && !LocalClean.NeedsClean(patchedPage, region),
             "HasMatchingPatch/NeedsClean did not recognize the complete disjoint tile set.");
         var missingOne = page with { Patches = [results[0].Patch] };
-        Check(!LocalClean.HasMatchingPatch(missingOne, region) && LocalClean.NeedsClean(missingOne, region),
+        Check(!LocalClean.HasMatchingPatch(missingOne, region) && !LocalClean.NeedsClean(missingOne, region) && FrameWork.CleanState(missingOne, region) == WorkState.Review,
             "Partial tile set was falsely accepted as matching.");
 
         // Validate .moxzk save/reload against strict v9-v13 rules.

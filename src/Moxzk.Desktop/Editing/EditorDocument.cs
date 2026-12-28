@@ -36,6 +36,8 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts)
 {
+    public PageEvidence Evidence { get; init; } = PageEvidence.Empty;
+    [JsonIgnore] public bool HasEvidence => Evidence.HasData || !TranslationSources.IsEmpty;
     public ImmutableDictionary<Guid, string> TranslationSources { get; init; } = ImmutableDictionary<Guid, string>.Empty;
     public ImmutableArray<SourceRegion> Regions { get; init; } = [];
     public ImmutableArray<CleanPatch> Patches { get; init; } = [];
@@ -321,6 +323,13 @@ public sealed partial class EditorDocument
         page.PixelWidth == target.Page.PixelWidth && page.PixelHeight == target.Page.PixelHeight &&
         page.Regions.Select(r => (r.Id, r.X, r.Y, r.Width, r.Height)).SequenceEqual(target.Page.Regions.Select(r => (r.Id, r.X, r.Y, r.Width, r.Height)));
 
+    internal void MarkDetectionComplete(PageDocument page)
+    {
+        if (page.Evidence.Detected || !Pages.Contains(page)) return;
+        EndEdit();
+        Apply(Pages.Replace(page, page with { Evidence = page.Evidence with { Detected = true } }), new(EditKind.Detect, page.Id));
+    }
+
     public bool TryAddDetectedRegions(DetectionTarget target, ImmutableArray<SourceRegion> regions)
     {
         if (!IsCurrentDetectionTarget(target) || regions.IsDefaultOrEmpty || regions.Length > 256 ||
@@ -333,7 +342,7 @@ public sealed partial class EditorDocument
         try { foreach (var region in regions) ValidateRegionBounds(page, region.X, region.Y, region.Width, region.Height); }
         catch (ArgumentOutOfRangeException) { return false; }
         EndEdit();
-        var next = Pages.Replace(page, page with { Regions = page.Regions.AddRange(regions) });
+        var next = Pages.Replace(page, page with { Regions = page.Regions.AddRange(regions), Evidence = page.Evidence with { Detected = true } });
         _undo.Push(new(new(EditKind.Detect, page.Id), Pages, next, page.Id, null, regions[0].Id, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
@@ -426,7 +435,7 @@ public sealed partial class EditorDocument
                 changed++;
                 return next;
             }).ToImmutableArray();
-            return changed == before ? page : page with { Texts = texts };
+            return changed == before ? page : (page with { Texts = texts }).RecordFit(texts.Where(t => !page.Texts.Contains(t)), true);
         }).ToImmutableArray();
         if (changed == 0) return 0;
         EndEdit();
@@ -502,7 +511,12 @@ public sealed partial class EditorDocument
         foreach (var group in results.GroupBy(r => r.Target.Page.Id))
         {
             var page = next.First(p => p.Id == group.Key);
-            next = next.Replace(page, page with { Patches = page.Patches.AddRange(group.Select(r => r.Patch)) });
+            var clean = page.Evidence.Clean;
+            foreach (var parts in group.GroupBy(r => r.Target.Region.Id))
+                clean = clean.SetItem(parts.Key, new(FrameWork.Geometry(parts.First().Target.Region),
+                    parts.ToImmutableDictionary(v => v.Patch.Id, v => FrameWork.Part(v.Patch))));
+            next = next.Replace(page, page with { Patches = page.Patches.AddRange(group.Select(r => r.Patch)),
+                Evidence = page.Evidence with { Clean = clean } });
         }
         var first = results[0].Target;
         var pageId = results.All(r => r.Target.Page.Id == first.Page.Id) ? first.Page.Id : (Guid?)null;
@@ -599,6 +613,15 @@ public sealed partial class EditorDocument
         var previous = SelectedPage!;
         if (kind is EditKind.EditSource or EditKind.EditText or EditKind.EditRegion or EditKind.GroupedEdit)
             page = page.TrackEdits(previous);
+        if (kind == EditKind.RemoveRegion)
+            page = page with { Evidence = page.Evidence with {
+                Clean = page.Evidence.Clean.Remove(SelectedRegionId!.Value), Read = page.Evidence.Read.Remove(SelectedRegionId.Value) } };
+        if (kind == EditKind.RemoveText)
+            page = page with { Evidence = page.Evidence with { Fit = page.Evidence.Fit.RemoveRange(
+                previous.Texts.Select(t => t.Id).Except(page.Texts.Select(t => t.Id))) } };
+        if (kind is EditKind.MoveText or EditKind.ResizeText or EditKind.Typography or EditKind.FontSize or EditKind.LineSpacing
+            or EditKind.OutlineWidth or EditKind.TextColor or EditKind.OutlineColor or EditKind.Fit)
+            page = page.RecordFit(page.Texts.Where(t => !previous.Texts.Contains(t)), kind != EditKind.Fit);
         Apply(Pages.Replace(previous, page), new(kind, page.Id));
     }
 
@@ -632,7 +655,10 @@ public sealed partial class EditorDocument
             var current = after[i];
             if (previous == current) continue;
             // ImmutableArray equality uses backing storage; history needs the final text values.
-            if ((previous with { Texts = current.Texts, Regions = current.Regions, Patches = current.Patches }) != current ||
+            if ((previous with { Texts = current.Texts, Regions = current.Regions, Patches = current.Patches,
+                    TranslationSources = current.TranslationSources, Evidence = current.Evidence }) != current ||
+                !previous.TranslationSources.SequenceEqual(current.TranslationSources) ||
+                previous.Evidence != current.Evidence && PageTranslation.Hash(previous.Evidence) != PageTranslation.Hash(current.Evidence) ||
                 !previous.Texts.SequenceEqual(current.Texts) || !previous.Regions.SequenceEqual(current.Regions) || !previous.Patches.SequenceEqual(current.Patches))
                 return false;
         }

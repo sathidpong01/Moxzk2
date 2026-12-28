@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         if (!Document.IsDirty) DropRecoverySession();
         RememberReading();
         _projectPath = Path.GetFullPath(path);
-        _formatNoticeDocument = snapshot.Pages.Any(p => !p.TranslationSources.IsEmpty) ? snapshot.DocumentId : null;
+        _formatNoticeDocument = snapshot.Pages.Any(p => p.HasEvidence) ? snapshot.DocumentId : null;
         try { await MoveAutomationCacheAsync(); }
         catch (Exception ex) when (IsSettingsError(ex))
         {
@@ -196,7 +196,7 @@ public sealed partial class MainWindow
         RememberReading();
         _projectPath = path;
         Document.LoadProject(pages, story, recovered, workflow, initialPage, dialogue);
-        _formatNoticeDocument = path != null && pages.Any(p => !p.TranslationSources.IsEmpty) ? Document.DocumentId : null;
+        _formatNoticeDocument = path != null && pages.Any(p => p.HasEvidence) ? Document.DocumentId : null;
         previousImages.Dispose();
         RestoreReading();
         _reviewOpenedInspector = false;
@@ -207,10 +207,10 @@ public sealed partial class MainWindow
     private async Task<bool> SaveCoreAsync(bool saveAs, CancellationToken cancellationToken)
     {
         var path = _projectPath;
-        if (Document.Pages.Any(p => !p.TranslationSources.IsEmpty) && (saveAs || _formatNoticeDocument != Document.DocumentId))
+        if (Document.Pages.Any(p => p.HasEvidence) && (saveAs || _formatNoticeDocument != Document.DocumentId))
         {
             if (!await ConfirmWorkspaceActionAsync("บันทึกโปรเจกต์เวอร์ชัน 15",
-                "โปรเจกต์นี้เก็บข้อมูลสำหรับตรวจต้นฉบับที่เปลี่ยนหลังแปล แอปรุ่นที่รองรับถึงเวอร์ชัน 14 จะเปิดไม่ได้ หากต้องการเก็บไฟล์เดิม ให้ยกเลิกแล้วเลือกบันทึกเป็น", "บันทึกต่อ"))
+                "โปรเจกต์นี้เก็บสถานะงานรายกรอบ แอปรุ่นที่รองรับถึงเวอร์ชัน 14 จะเปิดไม่ได้ หากต้องการเก็บไฟล์เดิม ให้ยกเลิกแล้วเลือกบันทึกเป็น", "บันทึกต่อ"))
                 return false;
         }
         if (saveAs || path is null)

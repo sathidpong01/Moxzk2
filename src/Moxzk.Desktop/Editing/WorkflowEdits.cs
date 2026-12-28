@@ -91,7 +91,9 @@ public sealed partial class EditorDocument
             return t;
         }).ToImmutableArray();
         if (page.Texts.SequenceEqual(texts)) return true;
-        EndEdit(); var next = Pages.Replace(page, page with { Texts = texts });
+        EndEdit();
+        var fitted = (page with { Texts = texts }).RecordFit(texts.Where(t => captured.Any(c => c.Id == t.Id)), false);
+        var next = Pages.Replace(page, fitted);
         var install = Dialogue is null ? layouts?.Values.Select(v => v.Dialogue).FirstOrDefault(d => d is { Valid: true }) : null;
         _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story,
             pageId == SelectedPageId ? _additionalTextIds : [], InstalledDialogue: install));

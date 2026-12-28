@@ -392,6 +392,7 @@ internal static class BatchChecks
                     foreach (var page in root["pages"]!.AsArray())
                     {
                         page!.AsObject().Remove("translationSources");
+                        page.AsObject().Remove("evidence");
                         page.AsObject().Remove("paint");
                     }
                     root["version"] = 5; root["story"]!.AsObject().Remove("memories"); root["story"]!.AsObject().Remove("accumulate"); }

@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         switch (job.Step)
         {
             case WorkflowStep.Detect:
-                if (_automationRun is { InWorkspace: true, SingleStep: false } && !page.Regions.IsEmpty) return null;
+                if (_automationRun is { InWorkspace: true, SingleStep: false } && !NeedsDetection(page)) return null;
                 await LocalDetection.EnsureModelAsync(token);
                 var boxes = await LocalDetection.DetectAsync(page, token);
                 return boxes.IsEmpty ? null : new() { Boxes = boxes.ToArray(), Included = boxes.Select(_ => true).ToArray(),

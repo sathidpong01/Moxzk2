@@ -453,7 +453,10 @@ public sealed partial class MainWindow
             if (payload is null)
             {
                 if (job.Step == WorkflowStep.Detect && current.Regions.IsEmpty && job.Error.Length == 0)
+                {
                     _emptyDetections.GetOrCreateValue(current);
+                    Document.MarkDetectionComplete(current);
+                }
                 job.State = WorkflowJobState.Skipped;
                 job.Error = job.Error.Length > 0 ? job.Error : WorkflowRun.NoInputError;
                 if (job.Step == WorkflowStep.Clean && job.Error != WorkflowRun.NoInputError &&

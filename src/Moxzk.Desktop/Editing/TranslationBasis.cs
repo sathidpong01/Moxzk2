@@ -42,7 +42,23 @@ internal static class TranslationBasis
                 !string.IsNullOrWhiteSpace(before) && !string.IsNullOrWhiteSpace(text.Text))
                 bases = bases.SetItem(text.Id, Stamp(before));
         }
-        return next with { TranslationSources = bases };
+        var read = previous.Evidence.Read;
+        var clean = previous.Evidence.Clean;
+        if (next.Regions != previous.Regions)
+        {
+            var oldRegions = previous.Regions.ToDictionary(r => r.Id);
+            foreach (var r in next.Regions)
+            {
+                if (!oldRegions.Remove(r.Id, out var prior) || prior == r) continue;
+                if (string.IsNullOrWhiteSpace(r.Source)) read = read.Remove(r.Id);
+                else if (prior.Source != r.Source) read = read.SetItem(r.Id, FrameWork.Geometry(r));
+                else if (!read.ContainsKey(r.Id) && FrameWork.Geometry(prior) != FrameWork.Geometry(r))
+                    read = read.SetItem(r.Id, FrameWork.Geometry(prior));
+            }
+            read = read.RemoveRange(oldRegions.Keys);
+            clean = clean.RemoveRange(oldRegions.Keys);
+        }
+        return next with { TranslationSources = bases, Evidence = next.Evidence with { Read = read, Clean = clean } };
     }
 
     internal static Dictionary<Guid, string> Sources(PageDocument page) =>

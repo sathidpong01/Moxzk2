@@ -20,9 +20,9 @@ public sealed partial class MainWindow
     private WorkflowRecipe? _guidedRecipe;
     private readonly HashSet<Guid> _guidedPages = [];
     private readonly ConditionalWeakTable<PageDocument, object> _emptyDetections = new();
-    internal bool NeedsDetection(PageDocument page) => page.Regions.IsEmpty && !_emptyDetections.TryGetValue(page, out _);
+    internal bool NeedsDetection(PageDocument page) => page.Regions.IsEmpty && !page.Evidence.Detected && !_emptyDetections.TryGetValue(page, out _);
     private bool IsResolvedWithoutTexts(PageDocument page) =>
-        _emptyDetections.TryGetValue(page, out _) ||
+        page.Regions.IsEmpty && page.Evidence.Detected || _emptyDetections.TryGetValue(page, out _) ||
         !page.Regions.IsEmpty && page.Regions.All(r => r.Kind == TextRegionKind.BackgroundText);
     private WorkflowJob? _guidedQueuedReview;
     private Task _guidedReviewWork = Task.CompletedTask;

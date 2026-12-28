@@ -78,7 +78,9 @@ internal static class EditHistoryChecks
                 direct.SelectedRegionId == stepwise.SelectedRegionId && direct.IsDirty == stepwise.IsDirty &&
                 direct.Story == stepwise.Story && direct.Workflow == stepwise.Workflow && direct.Revision == stepwise.Revision &&
                 direct.Pages.Length == stepwise.Pages.Length && direct.Pages.Zip(stepwise.Pages).All(pair =>
-                    pair.First with { Texts = pair.Second.Texts } == pair.Second && pair.First.Texts.SequenceEqual(pair.Second.Texts)),
+                    pair.First with { Texts = pair.Second.Texts, TranslationSources = pair.Second.TranslationSources, Evidence = pair.Second.Evidence } == pair.Second &&
+                    pair.First.Texts.SequenceEqual(pair.Second.Texts) && pair.First.TranslationSources.SequenceEqual(pair.Second.TranslationSources) &&
+                    PageTranslation.Hash(pair.First.Evidence) == PageTranslation.Hash(pair.Second.Evidence)),
                 $"Jump {start} → {target} diverged from stepping.");
             Check(changes == Math.Abs(start - target) && intermediate == Math.Max(0, changes - 1),
                 "Observers lost intermediate states or received an incorrect final signal.");

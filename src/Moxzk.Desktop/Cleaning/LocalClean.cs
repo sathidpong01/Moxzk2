@@ -116,7 +116,9 @@ public static class LocalClean
         page.Texts.Any(t => t.Id == id && !string.IsNullOrWhiteSpace(t.Text));
 
     internal static bool NeedsClean(PageDocument page, SourceRegion region) =>
-        region.Kind != TextRegionKind.BackgroundText && HasReplacement(page, region) && !HasMatchingPatch(page, region);
+        region.Kind != TextRegionKind.BackgroundText && HasReplacement(page, region) &&
+        FrameWork.Evaluate(page, region, page.Texts.First(t => t.Id == region.TextId),
+            Processing.WorkflowRecipe.FullAutomatic with { Fit = Processing.StepPolicy.Skip }).Clean == WorkState.Pending;
 
     // Existing projects store patch bounds, not the source ID. Prefer keeping a possible manual repair.
     // Supports either a single exact CropBounds patch OR a complete disjoint tile set for >1024px regions.
