@@ -236,6 +236,7 @@ internal static class GpuChecks
         GpuAcceleration.SetPreference(true);
         try
         {
+            CleanMaskChecks.CheckGpuDialogue();
             var path=HardTestFixtures.Page(1);var bytes=File.ReadAllBytes(path);using var bitmap=SKBitmap.Decode(bytes);
             var region=new SourceRegion(Guid.NewGuid(),300,260,320,320);var page=new PageDocument(Guid.NewGuid(),"GPU fixture",bytes,bitmap.Width,bitmap.Height,[]){Regions=[region]};
             var area=UiPump.Wait(LocalClean.PrepareAsync(page,region));var mask=new byte[area.Width*area.Height];
