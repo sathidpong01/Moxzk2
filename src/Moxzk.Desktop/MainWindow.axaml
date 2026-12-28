@@ -893,6 +893,17 @@
                         </StackPanel>
                       </Border>
                       <TextBox Name="SourceText" Classes="editor-field" MinHeight="76" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความต้นฉบับ" TextChanging="DocumentTextChanged" AutomationProperties.Name="ข้อความต้นฉบับ" />
+                      <StackPanel Name="TranslationChangedPanel" IsVisible="False" Spacing="5" Margin="0,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <ui:EditorIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource SemiColorWarning}" />
+                          <TextBlock Text="ต้นฉบับเปลี่ยนหลังแปล" FontWeight="SemiBold" Foreground="{DynamicResource SemiColorWarning}" />
+                        </StackPanel>
+                        <TextBlock Name="TranslationChangedHint" Classes="meta" TextWrapping="Wrap" />
+                        <WrapPanel ItemSpacing="6" LineSpacing="4">
+                          <Button Name="KeepTranslationButton" Content="ใช้คำแปลเดิม" Classes="Small" Click="KeepTranslationClicked" />
+                          <Button Name="RetranslateFrameButton" Content="แปลใหม่เฉพาะกรอบ" Classes="Small" Theme="{DynamicResource OutlineButton}" Click="TranslateClicked" />
+                        </WrapPanel>
+                      </StackPanel>
                       <TextBlock Name="TranslationTextLabel" Text="คำแปล" Classes="field-label" Margin="0,4,0,0" />
                       <TextBox Name="TranslationText" Classes="editor-field" MinHeight="98" MaxHeight="210" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความที่จะแสดงบนหน้า" TextChanging="DocumentTextChanged" AutomationProperties.Name="ข้อความบนหน้า" />
                     </StackPanel>

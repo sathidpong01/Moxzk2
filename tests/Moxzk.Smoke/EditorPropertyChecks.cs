@@ -161,7 +161,11 @@ internal static class EditorPropertyChecks
                         standalone = standalone with { Source = Replace(before, standalone.Id, standalone.Source) };
                     }
                     else linked = linked with { Text = Replace(before, linked.Id, linked.Text) };
-                    Require((before with { Texts = after.Texts, Regions = after.Regions }) == after &&
+                    var recordSource = region.Source != before.Regions[0].Source && !string.IsNullOrWhiteSpace(linked.Text) ||
+                        linked.Text != before.Texts[0].Text && !string.IsNullOrWhiteSpace(linked.Text) && !string.IsNullOrWhiteSpace(region.Source);
+                    Require(after.TranslationSources.Count == (recordSource ? 1 : 0) &&
+                        (!recordSource || after.TranslationSources[linked.Id] == TranslationBasis.Stamp(before.Regions[0].Source)) &&
+                        (before with { Texts = after.Texts, Regions = after.Regions, TranslationSources = after.TranslationSources }) == after &&
                         after.Texts.SequenceEqual([linked, standalone]) && after.Regions.SequenceEqual([region]),
                         $"Replacement changed an unexpected field (query '{query}', {field}, offset {offset}).");
                 }

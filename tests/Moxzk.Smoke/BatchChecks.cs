@@ -169,7 +169,7 @@ internal static class BatchChecks
                 "Reopened automatic records were not compatible with their stored page data.");
             StoredMemory(path, directory, window);
             using (var archive = ZipFile.OpenRead(path)) using (var reader = new StreamReader(archive.GetEntry("project.json")!.Open()))
-                Check(JsonNode.Parse(reader.ReadToEnd())!["version"]!.GetValue<int>() == 9, "Automatic memory did not use the current project format.");
+                Check(JsonNode.Parse(reader.ReadToEnd())!["version"]!.GetValue<int>() == 15, "Translated pages did not save source stamps.");
             using (var image = UiPump.Wait(ImageImport.DecodeAsync(completed))) UiPump.Wait(PageExport.PngAsync(Path.Combine(directory, "page.png"), completed, image.Image));
             var calls = handler.Bodies.Count; doc.Undo(); Check(doc.Story.Memories.Length == 1 && doc.Pages.Single(p => p.Id == b.Id).Texts.IsEmpty, "Page/memory Undo was not atomic.");
             doc.Undo(); Check(doc.Story.Memories.IsEmpty && doc.Pages.Single(p => p.Id == a.Id).Texts.Length == 3 && doc.Pages.Single(p => p.Id == a.Id).Texts.First(t => t.Id == blank.Id).Text == "", "Second page Undo did not restore prior content.");
@@ -387,7 +387,14 @@ internal static class BatchChecks
             {
                 var entry = archive.GetEntry("project.json")!;
                 JsonNode root; using (var reader = new StreamReader(entry.Open())) root = JsonNode.Parse(reader.ReadToEnd())!;
-                if (mode == "v5") { root["version"] = 5; root["story"]!.AsObject().Remove("memories"); root["story"]!.AsObject().Remove("accumulate"); }
+                if (mode == "v5")
+                {
+                    foreach (var page in root["pages"]!.AsArray())
+                    {
+                        page!.AsObject().Remove("translationSources");
+                        page.AsObject().Remove("paint");
+                    }
+                    root["version"] = 5; root["story"]!.AsObject().Remove("memories"); root["story"]!.AsObject().Remove("accumulate"); }
                 else if (mode == "hash") root["story"]!["memories"]![0]!["sourceStamp"] = "invalid";
                 else if (mode == "page") root["story"]!["memories"]![0]!["pageId"] = Guid.NewGuid();
                 else if (mode == "duplicate") root["story"]!["memories"]!.AsArray().Add(root["story"]!["memories"]![0]!.DeepClone());

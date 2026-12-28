@@ -372,6 +372,11 @@ public sealed partial class MainWindow : Window
             { ToolTip.SetTip(button, deleteLabel); Avalonia.Automation.AutomationProperties.SetName(button, deleteLabel); }
             ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ" : "ตำแหน่งและขนาดข้อความ");
             SourceText.Text = Document.SelectedSource;
+            TranslationChangedPanel.IsVisible = Document.SelectedTranslationChanged;
+            var missingSource = string.IsNullOrWhiteSpace(Document.SelectedSource);
+            TranslationChangedHint.Text = missingSource ? "ยังเก็บคำแปลไว้ · ใส่ต้นฉบับก่อนตรวจอีกครั้ง" :
+                "ตรวจคำแปลเดิมกับต้นฉบับที่แก้ไข";
+            KeepTranslationButton.IsEnabled = !missingSource;
             TranslationText.Text = multiple ? "" : text?.Text ?? "";
             TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ" : "ข้อความแปลที่จะแสดงบนหน้า";
             RefreshTypography();

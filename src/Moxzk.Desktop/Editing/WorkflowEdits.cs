@@ -32,7 +32,7 @@ public sealed partial class EditorDocument
     {
         if (regions.SequenceEqual(page.Regions)) return;
         EndEdit();
-        var next = Pages.Replace(page, page with { Regions = regions });
+        var next = Pages.Replace(page, (page with { Regions = regions }).TrackEdits(page));
         _undo.Push(new(new(EditKind.EditRegion, page.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
             Story, Story, _additionalTextIds));
         if (SelectedPageId == page.Id && SelectedRegionId is { } selected && !regions.Any(r => r.Id == selected))
@@ -48,7 +48,7 @@ public sealed partial class EditorDocument
         if (!Pages.Contains(expectedPage)) return false;
         if (updatedTexts.SequenceEqual(expectedPage.Texts)) return true;
         EndEdit();
-        var next = Pages.Replace(expectedPage, expectedPage with { Texts = updatedTexts });
+        var next = Pages.Replace(expectedPage, (expectedPage with { Texts = updatedTexts }).TrackEdits(expectedPage));
         var changed = updatedTexts.Zip(expectedPage.Texts).Count(pair => pair.First != pair.Second);
         _undo.Push(new(new(EditKind.AssistantLettering, expectedPage.Id, changed), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
             Story, Story, _additionalTextIds));
@@ -69,7 +69,7 @@ public sealed partial class EditorDocument
         var values = results.ToDictionary(r => r.Target.RegionId, r => r.Text.Trim());
         var regions = page.Regions.Select(r => values.TryGetValue(r.Id, out var text) ? r with { Source = text } : r).ToImmutableArray();
         if (page.Regions.SequenceEqual(regions)) return true;
-        var next = Pages.Replace(page, page with { Regions = regions });
+        var next = Pages.Replace(page, (page with { Regions = regions }).TrackEdits(page));
         _undo.Push(new(new(EditKind.Read, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }

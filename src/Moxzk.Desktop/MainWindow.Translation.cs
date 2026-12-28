@@ -55,7 +55,7 @@ public sealed partial class MainWindow
     private void RefreshTranslationState()
     {
         var busy = IsProcessing;
-        TranslateButton.IsEnabled = IsGoogleApiEnabled && !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
+        RetranslateFrameButton.IsEnabled = TranslateButton.IsEnabled = IsGoogleApiEnabled && !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
         ToolTip.SetTip(TranslateButton, IsGoogleApiEnabled
             ? "แปลต้นฉบับที่เลือก"
             : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
@@ -280,7 +280,24 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void TranslateClicked(object? sender, RoutedEventArgs e) => await TranslateSelectedAsync();
+    private void KeepTranslationClicked(object? sender, RoutedEventArgs e)
+    {
+        CommitPendingEdits();
+        Document.KeepTranslation();
+    }
+
+    private async void TranslateClicked(object? sender, RoutedEventArgs e)
+    {
+        CommitPendingEdits();
+        if (Document.SelectedTranslationChanged)
+        {
+            var target = Document.CaptureTranslationTarget();
+            if (target is null || !await ConfirmWorkspaceActionAsync("แปลใหม่เฉพาะกรอบนี้",
+                "ส่งข้อมูลตามการตั้งค่า Google และแทนที่คำแปลเฉพาะกรอบที่เลือก โดยคงตำแหน่งและรูปแบบเดิม", "แปลและแทนที่") ||
+                target != Document.CaptureTranslationTarget() || !Document.SelectedTranslationChanged) return;
+        }
+        await TranslateSelectedAsync();
+    }
 
     public async Task TranslateSelectedAsync(CancellationToken cancellationToken = default)
     {
@@ -309,7 +326,9 @@ public sealed partial class MainWindow
         { TranslationSettingsClicked(null, new RoutedEventArgs()); return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _translationCancellation = cancellation;
-        void CancelRemovedPage() { if (Document.Story.Accumulate != owner.Accumulate || !Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate) ||
+        void CancelRemovedPage() { if (target.TextId is { } tid &&
+            Document.Pages.FirstOrDefault(p => p.Id == target.PageId)?.TranslationSources.GetValueOrDefault(tid) != inputPage.TranslationSources.GetValueOrDefault(tid) ||
+            Document.Story.Accumulate != owner.Accumulate || !Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate) ||
             imageStamp.Length > 0 && (Document.Pages.FirstOrDefault(p => p.Id == target.PageId) is not { } current ||
                 Imaging.GoogleImageInput.Stamp(current, TranslationVisualRegions(current, pageTarget.Frames), overview: true) != imageStamp)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;

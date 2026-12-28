@@ -84,7 +84,7 @@ public static class TextSearch
                 frames++; occurrences += count;
             }
             if (texts is not null || regions is not null)
-                pages[p] = page with { Texts = texts?.MoveToImmutable() ?? page.Texts, Regions = regions?.MoveToImmutable() ?? page.Regions };
+                pages[p] = (page with { Texts = texts?.MoveToImmutable() ?? page.Texts, Regions = regions?.MoveToImmutable() ?? page.Regions }).TrackEdits(page);
         }
         return new(snapshot, frames == 0 ? snapshot.Pages : pages.MoveToImmutable(), frames, occurrences);
     }

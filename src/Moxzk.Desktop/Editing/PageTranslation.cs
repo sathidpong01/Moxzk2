@@ -529,6 +529,7 @@ public sealed partial class EditorDocument
                     region with { TextId = created.Id, Kind = kind, Speech = SpeechAnnotation.Bind(output.Speech, region, created) }) };
                 if (SelectedRegionId == region.Id && SelectedPageId == page.Id) createdSelection = created.Id;
             }
+            updated = updated.Accept(text?.Id ?? updated.Texts[^1].Id, output.Target.Source);
         }
         var story = Story;
         if (collectMemory && reference.Owner.Accumulate)

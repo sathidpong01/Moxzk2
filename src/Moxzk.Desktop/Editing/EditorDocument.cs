@@ -36,6 +36,7 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts)
 {
+    public ImmutableDictionary<Guid, string> TranslationSources { get; init; } = ImmutableDictionary<Guid, string>.Empty;
     public ImmutableArray<SourceRegion> Regions { get; init; } = [];
     public ImmutableArray<CleanPatch> Patches { get; init; } = [];
     public ImmutableArray<PaintTile> Paint { get; init; } = [];
@@ -441,6 +442,7 @@ public sealed partial class EditorDocument
         if (ids.Count == 0) return;
         ReplacePage(page with
         {
+            TranslationSources = page.TranslationSources.RemoveRange(ids),
             Texts = page.Texts.Where(t => !ids.Contains(t.Id)).ToImmutableArray(),
             Regions = page.Regions.Select(r => r.TextId is { } id && ids.Contains(id) ? r with { TextId = null } : r).ToImmutableArray()
         }, EditKind.RemoveText);
@@ -519,7 +521,7 @@ public sealed partial class EditorDocument
         var page = Pages.First(p => p.Id == target.PageId);
         var region = page.Regions.First(r => r.Id == target.RegionId);
         if (region.Source == source) return true;
-        var next = Pages.Replace(page, page with { Regions = page.Regions.Replace(region, region with { Source = source }) });
+        var next = Pages.Replace(page, (page with { Regions = page.Regions.Replace(region, region with { Source = source }) }).TrackEdits(page));
         _undo.Push(new(new(EditKind.Read, page.Id), Pages, next, page.Id, region.TextId, region.Id, Story, Story));
         _redo.Clear();
         Pages = next;
@@ -537,7 +539,7 @@ public sealed partial class EditorDocument
         var text = page.Texts.FirstOrDefault(t => t.Id == target.TextId);
         var region = page.Regions.FirstOrDefault(r => r.Id == target.RegionId);
         EndEdit();
-        if (text?.Text == translation) return true;
+        if (text?.Text == translation && !TranslationBasis.Changed(page, text, target.Source) && page.TranslationSources.ContainsKey(text.Id)) return true;
         PageDocument updated;
         if (text is not null) updated = page with { Texts = page.Texts.Replace(text, text with { Text = translation }) };
         else if (region is not null)
@@ -548,6 +550,7 @@ public sealed partial class EditorDocument
             if (SelectedPageId == page.Id && SelectedRegionId == region.Id) SelectedTextId = output.Id;
         }
         else return false;
+        updated = updated.Accept(text?.Id ?? updated.Texts[^1].Id, target.Source);
         var next = Pages.Replace(page, updated);
         _undo.Push(new(new(EditKind.Translate, page.Id), Pages, next, page.Id, target.TextId, target.RegionId, Story, Story));
         _redo.Clear();
@@ -591,7 +594,13 @@ public sealed partial class EditorDocument
         RestoreHistory(_undo.Count + 1);
     }
 
-    private void ReplacePage(PageDocument page, EditKind kind) => Apply(Pages.Replace(SelectedPage!, page), new(kind, page.Id));
+    private void ReplacePage(PageDocument page, EditKind kind)
+    {
+        var previous = SelectedPage!;
+        if (kind is EditKind.EditSource or EditKind.EditText or EditKind.EditRegion or EditKind.GroupedEdit)
+            page = page.TrackEdits(previous);
+        Apply(Pages.Replace(previous, page), new(kind, page.Id));
+    }
 
     internal bool TryRestoreClean(Guid documentId, long revision, PageDocument original, ImmutableArray<CleanPatch> patches)
     {

@@ -55,6 +55,7 @@ public sealed partial class MainWindow
         if (!Document.IsDirty) DropRecoverySession();
         RememberReading();
         _projectPath = Path.GetFullPath(path);
+        _formatNoticeDocument = snapshot.Pages.Any(p => !p.TranslationSources.IsEmpty) ? snapshot.DocumentId : null;
         try { await MoveAutomationCacheAsync(); }
         catch (Exception ex) when (IsSettingsError(ex))
         {
@@ -195,6 +196,7 @@ public sealed partial class MainWindow
         RememberReading();
         _projectPath = path;
         Document.LoadProject(pages, story, recovered, workflow, initialPage, dialogue);
+        _formatNoticeDocument = path != null && pages.Any(p => !p.TranslationSources.IsEmpty) ? Document.DocumentId : null;
         previousImages.Dispose();
         RestoreReading();
         _reviewOpenedInspector = false;
@@ -205,6 +207,12 @@ public sealed partial class MainWindow
     private async Task<bool> SaveCoreAsync(bool saveAs, CancellationToken cancellationToken)
     {
         var path = _projectPath;
+        if (Document.Pages.Any(p => !p.TranslationSources.IsEmpty) && (saveAs || _formatNoticeDocument != Document.DocumentId))
+        {
+            if (!await ConfirmWorkspaceActionAsync("บันทึกโปรเจกต์เวอร์ชัน 15",
+                "โปรเจกต์นี้เก็บข้อมูลสำหรับตรวจต้นฉบับที่เปลี่ยนหลังแปล แอปรุ่นที่รองรับถึงเวอร์ชัน 14 จะเปิดไม่ได้ หากต้องการเก็บไฟล์เดิม ให้ยกเลิกแล้วเลือกบันทึกเป็น", "บันทึกต่อ"))
+                return false;
+        }
         if (saveAs || path is null)
         {
             var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -222,11 +230,20 @@ public sealed partial class MainWindow
     {
         CommitPendingEdits();
         if (!_mcpBusy) return true;
-        ClosePromptTitle.Text = "ผู้ช่วยแปลกำลังทำงานอยู่";
-        ClosePromptMessage.Text = $"ผู้ช่วยกำลังส่งคำแปลลงหน้าอยู่ ต้องการ{action}หรือไม่?";
+        return await ConfirmWorkspaceActionAsync("ผู้ช่วยแปลกำลังทำงานอยู่",
+            $"ผู้ช่วยกำลังส่งคำแปลลงหน้าอยู่ ต้องการ{action}หรือไม่?", "ดำเนินการต่อ");
+    }
+
+    private Guid? _formatNoticeDocument;
+
+    private async Task<bool> ConfirmWorkspaceActionAsync(string title, string message, string confirm)
+    {
+        if (ClosePrompt.IsVisible) return false;
+        ClosePromptTitle.Text = title;
+        ClosePromptMessage.Text = message;
         var previousFocus = FocusManager?.GetFocusedElement() as Control;
         SaveBeforeContinueButton.IsVisible = false;
-        DiscardButton.Content = "ดำเนินการต่อ";
+        DiscardButton.Content = confirm;
         _unsavedChoice = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ClosePrompt.IsVisible = true;
         RefreshFileState();

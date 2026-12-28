@@ -25,7 +25,7 @@ Phase 1B บน main ฐาน 0ee1967c ยังไม่ commit ดู [วิ
 | 1B | ตรวจแล้วบนจอเดียว | [แผงแปรงร่วมกับ Inspector](../verification/comic-translate-1b.md) ตรวจ 150% ด้วย Headless |
 | 1C | ตรวจแล้ว | [ขอบขาว FreeText ญี่ปุ่น](../verification/comic-translate-1c.md) 208 กรอบ |
 | 1D | ตรวจแล้ว | [ตรวจคราบหลังซ่อมและเปิด Review](../verification/comic-translate-1d.md) |
-| 2A | ยังไม่เริ่ม | ติดตามฐานคำแปล |
+| 2A | รอตรวจรวม | [ติดตามต้นฉบับหลังแปล](../verification/comic-translate-2a.md) |
 | 2B | รอ 1A และ 2A | ตรวจหลักฐานรายกรอบ |
 | 2C | รอ 2B | เชื่อมปุ่มทำงานต่อ |
 | 2D | ทำแยกได้ | ทดสอบไฟล์เสียปนดี |

@@ -8,7 +8,7 @@ internal enum EditKind
     AddText, EditText, EditSource, MoveText, ResizeText, RemoveText, ArrangeText,
     Typography, FontSize, LineSpacing, OutlineWidth, TextColor, OutlineColor,
     ApplyTypography, Fit, ReplaceText, Read, Translate, Clean, Paint, ErasePaint, RestoreClean,
-    Story, Workflow, GroupedEdit, AssistantLettering
+    Story, Workflow, GroupedEdit, AssistantLettering, KeepTranslation
 }
 
 internal readonly record struct EditAction(EditKind Kind, Guid? PageId = null, int Count = 0);

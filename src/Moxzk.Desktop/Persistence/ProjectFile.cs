@@ -29,7 +29,8 @@ public static class ProjectFile
     }
     private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts,
         ImmutableArray<SourceRegion>? Regions = null, ImmutableArray<StoredPatch>? Patches = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<StoredPaint>? Paint = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<StoredPaint>? Paint = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableDictionary<Guid, string>? TranslationSources = null);
     private sealed record StoredPatch(Guid Id, int X, int Y, int Width, int Height);
     private sealed record StoredPaint(int X, int Y);
     private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null, WorkflowRecipe? Workflow = null,
@@ -70,7 +71,7 @@ public static class ProjectFile
             var hasBible = snapshot.Story.Bible is { IsEmpty: false };
             var hasWrap = pages.Any(p => p.Texts.Any(t => t.Wrap is not null));
             if (snapshot.Dialogue is { Valid: false }) throw new InvalidDataException("ขนาดบทพูดของโปรเจกต์ไม่ถูกต้อง");
-            var version = hasBible ? 14 :
+            var version = pages.Any(p => !p.TranslationSources.IsEmpty) ? 15 : hasBible ? 14 :
                 pages.Any(p => p.Regions.Any(r => r.Speech != null)) ? 13 :
                 snapshot.Dialogue != null ? 12 : hasWrap ? 11 : pages.Any(p => !p.Paint.IsEmpty) ? 10 : 9;
             var manifestStory = hasBible
@@ -78,7 +79,8 @@ public static class ProjectFile
                 : (snapshot.Story.Bible is null ? snapshot.Story : snapshot.Story with { Bible = null });
             var manifest = new Manifest("moxzk", version, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
                 p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray(),
-                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), manifestStory, snapshot.Workflow, snapshot.Dialogue);
+                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null,
+                p.TranslationSources.IsEmpty ? null : p.TranslationSources)).ToImmutableArray(), manifestStory, snapshot.Workflow, snapshot.Dialogue);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -131,7 +133,7 @@ public static class ProjectFile
             manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest");
         }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 14 ||
+        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 15 ||
             manifest.Version == 12 && manifest.Dialogue == null || manifest.Version < 12 && manifest.Dialogue != null ||
             manifest.Dialogue is { Valid: false })
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
@@ -148,6 +150,9 @@ public static class ProjectFile
                 p.Paint is { IsDefault: true } || (manifest.Version >= 10) != (p.Paint is not null)) ||
             archive.Entries.Count != manifest.Pages.Length + 1L + manifest.Pages.Sum(p => (long)(p.Patches?.Length ?? 0) + (p.Paint?.Length ?? 0)))
             throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
+        if (manifest.Version < 15 && manifest.Pages.Any(p => p.TranslationSources != null) ||
+            manifest.Version == 15 && !manifest.Pages.Any(p => p.TranslationSources is { IsEmpty: false }))
+            throw new InvalidDataException("ข้อมูลต้นฉบับที่ใช้แปลไม่ตรงกับเวอร์ชันโปรเจกต์");
         var result = ImmutableArray.CreateBuilder<PageDocument>(manifest.Pages.Length);
         long total = 0;
         foreach (var page in manifest.Pages)
@@ -183,7 +188,8 @@ public static class ProjectFile
                 paint.Add(new(tile.X, tile.Y, await ReadEntryAsync(image, 1024 * 1024, cancellationToken).ConfigureAwait(false)));
             }
             result.Add(new(page.Id, page.Name, artwork, page.PixelWidth, page.PixelHeight, page.Texts)
-                { Regions = page.Regions ?? [], Patches = patches.ToImmutable(), Paint = paint.ToImmutable() });
+                { Regions = page.Regions ?? [], Patches = patches.ToImmutable(), Paint = paint.ToImmutable(),
+                    TranslationSources = page.TranslationSources ?? ImmutableDictionary<Guid, string>.Empty });
         }
         var pages = result.MoveToImmutable();
         await ValidateAsync(pages, cancellationToken, decodePixels: true).ConfigureAwait(false);
@@ -276,6 +282,10 @@ public static class ProjectFile
                 total += tile.Image.Length;
                 CheckData(total <= MaxArtworkBytes, "ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
+            CheckData(page.TranslationSources.Count <= page.Texts.Length &&
+                page.TranslationSources.All(pair => pair.Value is { Length: 64 } && pair.Value.All(char.IsAsciiHexDigitUpper) &&
+                    page.Texts.Any(t => t?.Id == pair.Key && !string.IsNullOrWhiteSpace(t.Text))),
+                "ข้อมูลต้นฉบับที่ใช้แปลไม่ถูกต้อง");
             foreach (var text in page.Texts)
             {
                 CheckData(text is not null && text.Id != Guid.Empty && objectIds.Add(text.Id) && text.Source is not null && text.Text is not null &&

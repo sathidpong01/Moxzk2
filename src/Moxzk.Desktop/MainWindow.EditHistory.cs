@@ -128,6 +128,7 @@ public sealed partial class MainWindow
         EditKind.Fit => ("ปรับข้อความให้พอดี", "IconTextFit"),
         EditKind.ReplaceText => ($"แทนที่ข้อความ {action.Count} กรอบ", "IconSearch"),
         EditKind.Read => ("รับผลอ่าน", "IconOcr"),
+        EditKind.KeepTranslation => ("ใช้คำแปลเดิม", "IconTranslate"),
         EditKind.Translate => ("ใช้คำแปล", "IconTranslate"),
         EditKind.Clean => ("ใช้ผลลบข้อความ", "IconClean"),
         EditKind.Paint => ("ระบายแก้ภาพ", "IconPaintBrush"),
