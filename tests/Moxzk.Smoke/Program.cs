@@ -186,6 +186,7 @@ if (args is ["--detection", var detectionArtifacts])
     DetectionChecks.Run(Path.GetFullPath(detectionArtifacts));
     return;
 }
+if (args is ["--balloon-study", var balloonStudy]) { BalloonStudy.Run(Path.GetFullPath(balloonStudy)); return; }
 if (args is ["--source-change", var changes]) { SourceChangeChecks.Run(Path.GetFullPath(changes)); return; }
 if (args is ["--residue-ui", var residueUi]) { CleanMaskChecks.JapaneseResidue(Path.GetFullPath(residueUi)); return; }
 if (args is ["--residue", var study]) { CleanResidueChecks.Run(study); return; }

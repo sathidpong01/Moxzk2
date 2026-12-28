@@ -170,7 +170,13 @@ internal static class DetachedTextTail
             foreach (var pt in item.InsidePoints) yield return pt;
     }
 
-    internal static List<InkComponent> ReadComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token)
+    // Only the opt-in benchmark installs a scope. Normal runs retain no pixel data.
+    internal static readonly AsyncLocal<Func<SKBitmap, byte[]?, SKRectI, CancellationToken, List<InkComponent>>?> Study = new();
+
+    internal static List<InkComponent> ReadComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token) =>
+        Study.Value?.Invoke(image, mask, search, token) ?? ScanComponents(image, mask, search, token);
+
+    internal static List<InkComponent> ScanComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token)
     {
         var ink = new bool[search.Width * search.Height];
         var bgra = SkiaBuffers.BgraSpan(image);
