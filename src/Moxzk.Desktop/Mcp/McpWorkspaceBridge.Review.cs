@@ -14,8 +14,8 @@ public sealed partial class McpWorkspaceBridge
     [GeneratedRegex(@"[\u3400-\u9fff](?:n(?=[!！?？。…\s""”]|$)|[：:](?=[!！?？。…\s""”\u3400-\u9fff]|$))", RegexOptions.CultureInvariant)]
     private static partial Regex SuspiciousSourceRegex();
 
-    private static bool NeedsImage(SourceRegion r) =>
-        r.Kind != TextRegionKind.BackgroundText && (string.IsNullOrWhiteSpace(r.Source) ||
+    private static bool NeedsImage(PageDocument page, SourceRegion r) =>
+        r.Kind != TextRegionKind.BackgroundText && (FrameWork.NeedsRead(page, r) ||
             r.TextId == null && (SuspiciousSource(r.Source) || r.Kind.IsOutsideBalloon()));
 
     private static Guid[] TranslationWithoutClean(PageDocument page) =>
@@ -41,7 +41,7 @@ public sealed partial class McpWorkspaceBridge
     internal static object[]? VisualReview(PageDocument page)
     {
         var items = page.Regions.Select(r => (r, duplicate: r.TextId == null ? DuplicateCandidate(page, r) : null))
-            .Where(pair => NeedsImage(pair.r) || pair.duplicate != null).Select(pair =>
+            .Where(pair => NeedsImage(page, pair.r) || pair.duplicate != null).Select(pair =>
         {
             var r = pair.r;
             return (object)new

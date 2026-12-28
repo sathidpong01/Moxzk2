@@ -326,11 +326,11 @@ public sealed partial class McpWorkspaceBridge
                 {
                     token.ThrowIfCancellationRequested();
                     var final = candidate;
-                    if (autoShrink && TextFitting.Overflows(final))
+                    if (autoShrink && TextFitting.Overflows(capturedPage, final))
                     {
                         final = final with
                         {
-                            FontSize = TextFitting.FontSizeToFit(final) ?? TextFitting.MinimumAutomaticFontSize
+                            FontSize = TextFitting.FontSizeToFit(capturedPage, final) ?? TextFitting.MinimumAutomaticFontSize
                         };
                     }
                     updatedMap[final.Id] = final;
@@ -384,7 +384,8 @@ public sealed partial class McpWorkspaceBridge
                         height = Math.Round(text.Height, 1),
                         fontSize = Math.Round(text.FontSize, 1),
                         outlineWidth = Math.Round(text.OutlineWidth, 1),
-                        overflows = TextFitting.Overflows(text),
+                        angle = text.Angle,
+                        overflows = TextFitting.Overflows(afterPage, text),
                         awkward = McpLettering.Awkward(text)
                     });
                 }

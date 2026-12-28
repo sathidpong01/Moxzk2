@@ -120,14 +120,15 @@ public sealed partial class McpWorkspaceBridge
                     resumeAt = _plan?.StartSteps.TryGetValue(page.Id, out var start) == true
                         ? start == WorkflowStep.Read ? "ocr" : start.ToString().ToLowerInvariant()
                         : null,
+                    workCounts = WorkCounts(page, WorkRecipe),
                     regionCount = page.Regions.Length,
                     blankSourceCount = page.Regions.Count(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)),
                     pendingTranslationCount = PageTranslation.Frames(snapshot.DocumentId, page).Count(f => f.Translate),
-                    visualReviewCount = page.Regions.Count(NeedsImage),
+                    visualReviewCount = page.Regions.Count(r => NeedsImage(page, r)),
                     cleanWithoutTranslation = CleanWithoutTranslation(page),
                     translationWithoutClean = TranslationWithoutClean(page),
                     translatedCount = page.Texts.Count(t => !string.IsNullOrWhiteSpace(t.Text)),
-                    overflowCount = page.Texts.Count(TextFitting.Overflows)
+                    overflowCount = page.Texts.Count(t => TextFitting.Overflows(page, t))
                 });
             }
             return list;
@@ -204,9 +205,9 @@ public sealed partial class McpWorkspaceBridge
         });
     }
 
-    private static object SerializePacketFrame(PacketFrameEntry f, object id, bool omitEmptyTranslation) => new
+    private static object SerializePacketFrame(PacketFrameEntry f, object id, bool omitEmptyTranslation, FrameStatus work) => new
     {
-        id,
+        id, work,
         source = f.Source,
         existingTranslation = omitEmptyTranslation && string.IsNullOrEmpty(f.ExistingTranslation) ? null : f.ExistingTranslation,
         translate = f.Translate,
@@ -255,6 +256,7 @@ public sealed partial class McpWorkspaceBridge
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
             DocumentId: _window.Document.DocumentId, Pages: _window.Document.Pages, SelectedPageId: _window.Document.SelectedPageId,
             Story: _window.Document.Story, Language: _window.McpLanguage,
+            CleanNotes: CleanNotes(),
             ReadNotes: _window.AutomationRun?.Notes.Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null).ToArray() ?? []));
 
         var (page, pageIndex) = ResolvePage(snapshot.Pages, snapshot.SelectedPageId, args);
@@ -268,6 +270,7 @@ public sealed partial class McpWorkspaceBridge
             var reference = PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language);
             var boundedSummary = BuildBoundedAutomaticSummary(CollectPriorSummaries(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language));
             var orderedFrames = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), BuildReadNoteMap(snapshot.ReadNotes, page));
+            var work = DescribeWork(page, WorkRecipe, snapshot.CleanNotes);
             return new
             {
                 documentId = snapshot.DocumentId, pageId = page.Id, pageIndex = pageIndex + 1, pageName = page.Name,
@@ -288,7 +291,7 @@ public sealed partial class McpWorkspaceBridge
                 },
                 visualReview = VisualReview(page),
                 reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
-                frames = orderedFrames.Select(f => SerializePacketFrame(f, f.Id, compact)).ToArray()
+                frames = orderedFrames.Select(f => SerializePacketFrame(f, f.Id, compact, work[f.Id])).ToArray()
             };
         }, token).ConfigureAwait(false);
         return McpWireResponse.SuccessJson(packet);
@@ -316,6 +319,7 @@ public sealed partial class McpWorkspaceBridge
 
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
             DocumentId: _window.Document.DocumentId, Pages: _window.Document.Pages, Story: _window.Document.Story, Language: _window.McpLanguage,
+            CleanNotes: CleanNotes(),
             ReadNotes: _window.AutomationRun?.Notes.Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null).ToArray() ?? []));
         if (snapshot.DocumentId != documentId) return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
 
@@ -357,6 +361,7 @@ public sealed partial class McpWorkspaceBridge
                     continue;
                 }
                 totalFrames += orderedFrames.Count;
+                var work = DescribeWork(page, WorkRecipe, snapshot.CleanNotes);
                 if (page.Id != firstPage.Id)
                     foreach (var term in PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language).Terms)
                         mergedTerms.TryAdd(term.Source, term);
@@ -368,7 +373,7 @@ public sealed partial class McpWorkspaceBridge
                     readableMinFontSize = Math.Round(ReadableMinimumFontSize(page.PixelWidth), 1),
                     visualReview = VisualReview(page),
                     reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
-                    frames = orderedFrames.Select((f, idx) => SerializePacketFrame(f, $"f{idx + 1}", true)).ToArray()
+                    frames = orderedFrames.Select((f, idx) => SerializePacketFrame(f, $"f{idx + 1}", true, work[f.Id])).ToArray()
                 });
             }
             return new
@@ -486,7 +491,7 @@ public sealed partial class McpWorkspaceBridge
                 Height: region.Height,
                 EstimatedThaiChars: estimatedThaiChars,
                 BlankSource: true,
-                NeedsVisualOcr: true,
+                NeedsVisualOcr: FrameWork.NeedsRead(page, region),
                 OcrNote: ocrNote));
         }
 
@@ -500,7 +505,9 @@ public sealed partial class McpWorkspaceBridge
         PageTranslation.Hash(new
         {
             documentId, page.Id, page.PixelWidth, page.PixelHeight,
-            regions = page.Regions.Select(r => new { r.Id, r.TextId, r.X, r.Y, r.Width, r.Height, r.Kind, r.Source }),
+            regions = page.Regions.Select(r => new { r.Id, r.TextId, r.X, r.Y, r.Width, r.Height, r.Kind, r.Source, r.LineAngle, r.TextShape }),
+            lettering = page.Texts.Select(t => new { t.Id, t.Angle, t.X, t.Y, t.Width, t.Height, t.FontSize,
+                basis = page.TranslationSources.GetValueOrDefault(t.Id), fit = page.Evidence.Fit.GetValueOrDefault(t.Id) }),
             frames = ordered.Select(f => new { f.Id, f.X, f.Y, f.Width, f.Height, f.Kind, f.Source, f.ExistingTranslation })
         })[..32];
 
@@ -1164,13 +1171,14 @@ public sealed partial class McpWorkspaceBridge
                 if (!wasUpdated) continue;
 
                 var frameId = linkedRegionId != Guid.Empty ? linkedRegionId : text.Id;
-                var isOverflow = TextFitting.Overflows(text);
+                var isOverflow = TextFitting.Overflows(updatedPage, text);
                 var fittedFontSize = Math.Round(text.FontSize, 1);
                 var belowReadableMinimum = text.FontSize < readableMinFontSize - 0.001;
 
                 frameReports.Add(new
                 {
                     id = frameId,
+                    angle = text.Angle,
                     textId = text.Id,
                     regionId = linkedRegionId == Guid.Empty ? (Guid?)null : linkedRegionId,
                     fittedFontSize,
@@ -1374,7 +1382,7 @@ public sealed partial class McpWorkspaceBridge
             {
                 token.ThrowIfCancellationRequested();
                 pageMap.TryGetValue(job.PageId, out var page);
-                var overflowCount = page?.Texts.Count(TextFitting.Overflows) ?? 0;
+                var overflowCount = page?.Texts.Count(t => TextFitting.Overflows(page, t)) ?? 0;
                 remainingOverflowCount += overflowCount;
                 var blankSourceCount = page?.Regions.Count(r =>
                     r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)) ?? 0;
@@ -1394,6 +1402,7 @@ public sealed partial class McpWorkspaceBridge
                         .Select(n => new { regionId = n.RegionId, message = n.Message }).ToArray(),
                     cleanWithoutTranslation = page == null ? null : CleanWithoutTranslation(page),
                     translationWithoutClean = page == null ? null : TranslationWithoutClean(page),
+                    workCounts = page == null ? null : WorkCounts(page, WorkRecipe),
                     overflowCount
                 });
             }

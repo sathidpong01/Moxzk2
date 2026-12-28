@@ -18,11 +18,18 @@ For automatic translation, keep a checklist of every authorized pageId from the 
 
 On resume, follow each page's initial `resumeAt` in the scoped overview. Skip prior stages even when blank OCR regions remain. For `clean` or `fit`, go directly to step 4 starting at that local step. Do not fetch translation packets, edit sources or translate those pages. For `translate`, submit only pending frames. Track subsequent progress locally and never restart completed stages when refreshing the overview.
 
+### Read frame state before acting
+
+- Use the overview's `workCounts` for planning. Counts can overlap. Read `frames[].work` in full or compact packets and `frameWork` in rendered reviews. Match `regionId` or `textId` within the same page. Continue to use the packet frame ID and current stamps for translations.
+- For `readState`, `translateState`, `cleanState` and `fitState`, skip Done/Skipped, wait on Waiting and flag Review for the owner. Act on Pending only within the authorized scope, recipe and resume step. Respect queued pages.
+- Keep the existing translation when `sourceChanged` is true. Report the page and frame for the owner to decide on Canvas. Preserve `manualOverride` layout and formatting. Keep `angle` (clockwise degrees including an explicit 0). Check rotated glyphs, tone marks and outlines. Never apply `suggestedAngle` automatically or infer rotation from vertical Japanese. The adjustment tool cannot set angles.
+- Check `cleanIssue` even when Clean is Done. Report emptyMask or protectedMask for manual masking. For possibleResidue or checkOutline, compare the original, clean and rendered views, especially white Japanese text with dark outlines. Do not repeat Clean to clear a warning.
+
 ### 2. Local Prep (When Permitted by Run Scope)
 - **Prepped pages** (`regionCount > 0` and `blankSourceCount == 0`): skip `detect` and `ocr`.
 - **Unprepped pages**:
-  1. Run `run_local_step(documentId, step="detect", pageIds=[...])` only on pages with `regionCount == 0` (if `detect` is allowed).
-  2. Run `run_local_step(documentId, step="ocr", pageIds=[...])` only on pages with `blankSourceCount > 0` (if `ocr` is allowed).
+  1. Run `run_local_step(documentId, step="detect", pageIds=[...])` only on pages with `workCounts.detectPending == true` (if `detect` is allowed).
+  2. Run `run_local_step(documentId, step="ocr", pageIds=[...])` only on pages with `workCounts.readPending > 0` (if `ocr` is allowed).
 
 ### 3. Inspect & Translate in Batches of 10–15 Pages (Stateless Window)
 1. Call `get_pages_translation_packet(documentId, pageIds=[...], compact=...)` (`compact: false` on window start; `compact: true` omits repeated owner notes only and **always retains** `thaiGuidance`, `storyBible`, and `neighboringDialogue` for the last 2 prior pages). Frames arrive in manga RTL reading order with short IDs (`f1..fN`), geometry, `estimatedThaiChars`, `visualReview`, and `reviewCandidates`. Default full-page previews are 720px JPEG q=78. If `batchTruncated == true`, fetch `deferredPageIds` next.
@@ -33,7 +40,7 @@ On resume, follow each page's initial `resumeAt` in the scoped overview. Skip pr
    - Check a full-page image for every automatic detection + OCR page before translation. Compare the packet with visible dialogue, including handwritten jokes and asides. For `overlapsDialogue`, check whether a protected box extends over actual dialogue. When region edits are allowed, trim only the verified empty margin to keep the dialogue available for Clean. Inspect each `checkDuplicate` pair together. Merge only a confirmed split utterance, remove only a verified duplicate. Never merge distinct speakers or separate balloons merely because their boxes overlap.
    - When region edits are authorized, add a clearly readable missed aside through `apply_visual_review` using `regionId: "new"`, `expectedSource: ""`, `newSource` and `bounds` in original page pixels (scale from preview). Refetch the packet. Flag uncertain readings instead of guessing.
 3. **Translate**:
-   - Translate **only** frames with `translate == true`. Size Thai phrasing upfront to fit `estimatedThaiChars` and narrow vertical balloons (`width < height`) because accepted frames cannot be overwritten without owner retranslation permission.
+   - Translate **only** frames with `translate == true` and `work.translateState == "Pending"` during automatic work. Size Thai phrasing upfront to fit `estimatedThaiChars` and narrow vertical balloons (`width < height`) because accepted frames cannot be overwritten without owner retranslation permission.
    - Call `apply_pages_translation(documentId, pages=[...], storyBible={...})` with each page's `sourceStamp`, `packetStamp`, `memory` (when `accumulate == true`), and optional top-level `storyBible` (`characters`, `settingAndArcs`, `glossary`, <= 4,000 chars total, never overwriting owner `notes`/`glossary`). Shape: `{"pageId":"...","sourceStamp":"...","packetStamp":"...","translations":[{"id":"f1","text":"..."}],"memory":{"summary":"...","terms":[{"source":"...","translation":"..."}]}}`.
    - When `pipelineQueued == true`, local Clean + Fit already started asynchronously for `queuedPageIds`. Never repeat those steps. Continue translating independent pages while the queue runs.
    - `review_rendered_pages` returns status only for `pending` or `failed` pages. Do not fetch alternative images to bypass this. Report failures separately. Check the scoped overview for `reviewState=ready` from this run, including earlier windows, and review only those results without reopening their translation packets. Leave still-pending pages for later review without polling or blocking the next window.

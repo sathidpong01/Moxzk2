@@ -1684,6 +1684,11 @@ internal static partial class McpChecks
                 return;
             }
 
+            var guidance = client.Request("prompts/get", new JsonObject { ["name"] = "moxzk_translate_thai" });
+            var promptBody = guidance["result"]!["messages"]![0]!["content"]!["text"]!.GetValue<string>();
+            Check(promptBody.Contains("sourceChanged") && promptBody.Contains("suggestedAngle") &&
+                promptBody.Contains("protectedMask") && promptBody.Contains("manualOverride"), "Outdated MCP prompt");
+
             // 3b. tools/list
             var toolsResp = client.Request("tools/list");
             var toolNames = toolsResp["result"]!["tools"]!.AsArray()

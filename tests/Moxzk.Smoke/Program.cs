@@ -186,6 +186,7 @@ if (args is ["--detection", var detectionArtifacts])
     DetectionChecks.Run(Path.GetFullPath(detectionArtifacts));
     return;
 }
+if (args is ["--mcp-japan", var japanMcpFolder]) { McpJapanChecks.Run(Path.GetFullPath(japanMcpFolder)); return; }
 if (args is ["--angles", var angles]) { AngleChecks.Run(Path.GetFullPath(angles)); return; }
 if (args is ["--balloon-study", var balloonStudy]) { BalloonStudy.Run(Path.GetFullPath(balloonStudy)); return; }
 if (args is ["--source-change", var changes]) { SourceChangeChecks.Run(Path.GetFullPath(changes)); return; }

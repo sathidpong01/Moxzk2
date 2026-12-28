@@ -74,7 +74,7 @@ internal static class McpToolCatalog
             "List all currently open Moxzk Desktop windows with MCP enabled, sorted by most recently active.",
             Schema(new JsonObject())),
         Tool("get_project_overview",
-            "Get the active Moxzk project metadata, documentId, page list, translation/OCR progress, and status counts.",
+            "Get the active Moxzk project metadata, documentId, page list, translation/OCR progress and workCounts (detectPending, pending, review, readPending, cleanPending, fitPending). Counts may overlap. Respect resumeAt.",
             Schema(TargetProperties())),
         Tool("get_story_context",
             "Read the project's owner notes, glossary, accumulation setting, and accumulated story memory (summary and terms).",
@@ -89,7 +89,7 @@ internal static class McpToolCatalog
                 ["storyBible"] = StoryBibleSchema()
             }))),
         Tool("get_page_translation_packet",
-            "Fetch a single page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, bounded automatic.summary (with summaryMeta), and bounded neighboringDialogue. Prefer get_pages_translation_packet when translating multiple pages.",
+            "Fetch a single page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank balloons needing visual reading flagged with needsVisualOcr, and per-frame work with stage states, sourceChanged, manualOverride, angle, suggestedAngle and cleanIssue), sourceStamp, bounded automatic.summary (with summaryMeta), and bounded neighboringDialogue. Prefer get_pages_translation_packet when translating multiple pages.",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID) from get_project_overview."),
@@ -98,7 +98,7 @@ internal static class McpToolCatalog
                 ["compact"] = Prop("boolean", "If true, omit repeated static guidance, owner context, and neighboringDialogue to save tokens in continuing chats.")
             }))),
         Tool("get_pages_translation_packet",
-            $"Fetch 1–{McpProtocol.BatchPages} pages with shared story context and short RTL frame IDs (f1..fN), packetStamp, sourceStamp, estimatedThaiChars, and visualReview. Pass compact=true on batch 2+ to omit repeated owner notes/glossary while keeping thaiGuidance, storyBible, and neighboringDialogue.",
+            $"Fetch 1–{McpProtocol.BatchPages} pages with shared story context and short RTL frame IDs (f1..fN), packetStamp, sourceStamp, estimatedThaiChars, visualReview and frames[].work even in compact mode. Translate only pending writable frames. Pass compact=true on batch 2+ to omit repeated owner notes/glossary while keeping thaiGuidance, storyBible, and neighboringDialogue.",
             Schema(WithTarget(new JsonObject
             {
                 ["pageIds"] = Arr(new JsonObject { ["type"] = "string" }, $"1 to {McpProtocol.BatchPages} target page IDs (GUIDs) from get_project_overview, processed in ascending pageIndex order."),
@@ -143,7 +143,7 @@ internal static class McpToolCatalog
                 }, "pageId", "packetStamp", "items"))
             }), "documentId", "pages")),
         Tool("review_rendered_pages",
-            "Read-only review after Clean and Fit. Pending or failed pages return status only. Continue independent work and retry pending IDs once ready. Reports severity, missing Clean, damage, incomplete bounds, residual ink, collisions, small type, awkward wrapping and overflow. Up to six comparison rows per page in rowRegionIds order. Inspect omitted crops separately.",
+            "Read-only review after Clean and Fit. frameWork lists states, sourceChanged, manualOverride, angle, suggestedAngle and cleanIssue by regionId/textId. Pending or failed pages return status only. Continue independent work and retry pending IDs once ready. Reports severity, missing Clean, damage, incomplete bounds, residual ink, collisions, small type, awkward wrapping and overflow. Up to six comparison rows per page in rowRegionIds order. Inspect omitted crops separately.",
             Schema(WithTarget(new JsonObject { ["pageIds"] = Batch(Prop("string", "Page GUID.")) }), "documentId", "pageIds")),
         Tool("get_visual_context",
             "Render a cropped region (PNG) or full manga page (JPEG, default maxWidth=960). Use regionIds for numbered crop sheets. Omit both ID fields and set maxWidth=640 for new characters, scenes or visual ambiguity. Set includeOverlay=true to inspect rendered Clean patches, Paint, and Thai lettering.",
@@ -214,7 +214,7 @@ internal static class McpToolCatalog
                 ["storyBible"] = StoryBibleSchema()
             }), "documentId", "pages")),
         Tool("adjust_lettering",
-            "Adjust lettering after review_rendered_pages (1 repair pass per page in scoped assistant runs; Translate: run-created frames only, Polish: existing frames on selected pages). Supports nudging/resizing, tightening text (auto-shrinks if overflowing without explicit fontSize), fontSize, outlineWidth/outlineColor, and bold. One Undo entry per page.",
+            "Adjust lettering after review_rendered_pages (1 repair pass per page in scoped assistant runs; Translate: run-created frames only, Polish: existing frames on selected pages). Preserve manual formatting and angles. Do not change stale translations. Supports nudging/resizing, tightening text (auto-shrinks if overflowing without explicit fontSize), fontSize, outlineWidth/outlineColor, and bold. One Undo entry per page.",
             Schema(WithTarget(new JsonObject
             {
                 ["pages"] = Batch(Schema(new JsonObject
@@ -277,10 +277,15 @@ internal static class McpToolCatalog
         var focusLine = string.IsNullOrWhiteSpace(pageRef) ? "" : $"\nTarget focus: {pageRef}\n";
         var promptText = $"""
             You are translating manga lettering into Thai inside Moxzk Desktop via MCP.{focusLine}
+            ## Frame state
+            Respect page scope, resumeAt and queuedPageIds. Check workCounts, frames[].work and review_rendered_pages.frameWork (regionId/textId). Use readState, translateState, cleanState and fitState to skip Done/Skipped, wait for prerequisites on Waiting and flag Review for the owner. Pending never grants extra permissions.
+            Submit only translate=true with work.translateState=Pending. Use other frames for context. For sourceChanged=true keep the translation, report page and frame for the owner to decide on Canvas and continue independent work. Preserve manualOverride formatting and position.
+            Preserve angle (clockwise degrees, including explicit zero). Check rotated ink for clipping. suggestedAngle is advisory only. Do not rotate vertical Japanese or send angle to adjust_lettering.
+            Check cleanIssue even after Clean is Done. Report emptyMask/protectedMask for manual masking. Inspect possibleResidue/checkOutline against original and clean images, especially white Japanese lettering with black outlines. Never loop Clean.
             ## Workflow
             1. Call `list_open_windows` (if multiple windows may be open) and `get_project_overview` to get `documentId` and page status.
             2. Call `get_story_context` once to read the owner's notes, glossary, and accumulated story memory before translating.
-            3. Fetch pending pages in batches of 1–{McpProtocol.BatchPages} pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to omit repeated owner notes/glossary while keeping `thaiGuidance`, `storyBible`, and `neighboringDialogue`). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
+            3. Fetch pending pages in batches of 1–{McpProtocol.BatchPages} pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to omit repeated owner notes/glossary while keeping `thaiGuidance`, `storyBible`, and `neighboringDialogue`). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons needing visual reading flagged `needsVisualOcr: true`.
             4. Inspect visualReview even when no translations are pending. In automatic detection and OCR, compare each page image with the packet for missing asides. Verify checkDuplicate pairs before merging. Use apply_visual_review with regionId=new only for visible missing dialogue. Read interrupted speech across frames as one thought. Use get_visual_context(pageId, regionIds) for numbered sheets of 1–9 crops. Confirm uncertain OneOCR readings, CJK punctuation mistaken for n, interjections and handwritten effects visually. Use update_source_text for verified text, preserve_artwork for intentional original effects, delete_region only for false detections/duplicates. Leave uncertain artwork intact for review. Pass the matching packetStamp for every short ID and refetch after edits.
             5. Use get_visual_context(pageId, maxWidth=640) for a scene change, new character or ambiguous speaker, action, anatomy (hair vs fur), gender or tone. Record only verified visual facts in memory.summary and names in memory.terms when accumulation is enabled.
             6. Send apply_pages_translation with sourceStamp and packetStamp per page and optional top-level storyBible (characters, settingAndArcs, glossary, <= 4,000 chars) so subsequent windows keep character/story context. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step only for unqueued pages. Never rerun queuedPageIds. Review ready pages while other pages process. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–{McpProtocol.BatchPages} pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. If dialogueReviewRequired, inspect every flagged dialogue crop. When confirmed lettering issues remain (collisions, overflow, smallFont, awkwardLineBreak, low contrast on complexBackground), call adjust_lettering once on only affected pages (run-created frames only), re-run review_rendered_pages on those adjusted pages, then report unresolved issues by page and focus the first one. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Never replace accepted text without permission.

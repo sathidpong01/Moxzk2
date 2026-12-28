@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Processing;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Mcp;
@@ -169,6 +170,7 @@ public sealed partial class McpWorkspaceBridge
             return McpWireResponse.Failure($"ระบุ documentId และหน้า 1–{MaxBatchPages} หน้าที่ไม่ซ้ำกัน");
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
             _window.Document.DocumentId, _window.Document.Pages, _window.McpImageRequestMiB,
+            CleanNotes: review ? CleanNotes() : [],
             States: review ? pages.Keys.ToDictionary(id => id, _window.PipelineStatus) : null));
         if (snapshot.DocumentId != document || pages.Keys.Any(id => !snapshot.Pages.Any(p => p.Id == id)))
             return McpWireResponse.Failure("ไม่พบหน้าที่ขอในโปรเจกต์นี้");
@@ -192,7 +194,7 @@ public sealed partial class McpWorkspaceBridge
             McpWireResponse reply;
             if (review)
             {
-                var result = await Task.Run(() => ReviewRenderedAsync(page, budget, token), token).ConfigureAwait(false);
+                var result = await Task.Run(() => ReviewRenderedAsync(page, budget, token, WorkRecipe, snapshot.CleanNotes), token).ConfigureAwait(false);
                 reply = result.Reply;
                 if (result.NeedsReview) flagged.Add(pageId);
             }
@@ -217,7 +219,7 @@ public sealed partial class McpWorkspaceBridge
         return McpWireResponse.SuccessBlocks([.. blocks]);
     }
 
-    internal static async Task<(McpWireResponse Reply, bool NeedsReview)> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token)
+    internal static async Task<(McpWireResponse Reply, bool NeedsReview)> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token, WorkflowRecipe? recipe = null, WorkflowNote[]? notes = null)
     {
         using var original = ArtworkFit.DecodeOriginal(page, token);
         using var clean = ArtworkFit.Composite(page, original, token);
@@ -235,8 +237,10 @@ public sealed partial class McpWorkspaceBridge
             .Select(i => i.RegionId).Distinct().ToArray();
         var rows = ids.Take(6).ToArray();
         var omittedCrops = ids.Length - rows.Length;
+        var work = DescribeWork(page, recipe ?? WorkflowRecipe.FullAutomatic, notes ?? []);
+        var workReview = work.Values.Any(f => f.SourceChanged || f.CleanIssue != null);
         var status = issues.Any(i => i.Severity == "high") || collisions.Length > 0 ? "confirmedDefect"
-            : issues.Count > 0 || omittedCrops > 0 ? "reviewRequired"
+            : workReview || issues.Count > 0 || omittedCrops > 0 ? "reviewRequired"
             : inspection.CheckedRegions == 0 && page.Regions.Length > 0 ? "unverified"
             : "pass";
         var categoryCounts = new
@@ -247,7 +251,7 @@ public sealed partial class McpWorkspaceBridge
         };
         var meta = new
         {
-            pageId = page.Id, status, categoryCounts, issues, collidingFrames = collisions,
+            pageId = page.Id, status, categoryCounts, issues, frameWork = work.Values, collidingFrames = collisions,
             totalRegions = page.Regions.Length, checkedRegions = inspection.CheckedRegions,
             uncheckedRegions = page.Regions.Length - inspection.CheckedRegions, cropCount = rows.Length,
             dialogueReviewRequired = issues.Any(i => i.Severity != "info" &&
@@ -255,7 +259,7 @@ public sealed partial class McpWorkspaceBridge
             columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops
         };
         // Manually placed text can collide without a source region to crop.
-        var needsReview = collisions.Length > 0 || issues.Any(i => i.Severity != "info");
+        var needsReview = workReview || collisions.Length > 0 || issues.Any(i => i.Severity != "info");
         if (rows.Length == 0 || status == "pass") return (McpWireResponse.SuccessJson(meta), needsReview);
         using var final = await RenderOverlayAsync(page, token).ConfigureAwait(false);
         const int cell = 300;
@@ -271,8 +275,11 @@ public sealed partial class McpWorkspaceBridge
                 token.ThrowIfCancellationRequested();
                 var r = page.Regions.First(r => r.Id == rows[i]);
                 var pad = ArtworkFit.NarrowColumn(r) ? Math.Clamp(r.Width, 20, 96) : 12;
-                var src = new SKRect((float)Math.Max(0, r.X - pad), (float)Math.Max(0, r.Y - 12),
-                    (float)Math.Min(page.PixelWidth, r.X + r.Width + pad), (float)Math.Min(page.PixelHeight, r.Y + r.Height + 12));
+                var bounds = new Avalonia.Rect(r.X, r.Y, r.Width, r.Height);
+                if (r.TextId is { } tid && page.Texts.FirstOrDefault(t => t.Id == tid) is { } lettering)
+                    bounds = bounds.Union(lettering.RotatedBounds());
+                var src = new SKRect((float)Math.Max(0, bounds.Left - pad), (float)Math.Max(0, bounds.Top - 12),
+                    (float)Math.Min(page.PixelWidth, bounds.Right + pad), (float)Math.Min(page.PixelHeight, bounds.Bottom + 12));
                 var scale = (cell - 4) / Math.Max(src.Width, src.Height);
                 float w = src.Width * scale, h = src.Height * scale;
                 canvas.DrawImage(image, src, SKRect.Create(col * cell + (cell - w) / 2, i * cell + (cell - h) / 2, w, h),
