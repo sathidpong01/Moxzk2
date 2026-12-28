@@ -209,6 +209,18 @@ public sealed partial class MainWindow : Window
         finally { SetImportBusy(false); }
     }
 
+    private CancellationTokenSource? _importCancellation;
+    private (Guid Document, Guid? Before, IStorageFile[] Files)? _failedImport;
+
+    private async void RetryImportClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_importing || _fileOperation || GuidedPagesLocked || _failedImport is not { } retry ||
+            retry.Document != Document.DocumentId || retry.Before is { } id && !Document.Pages.Any(p => p.Id == id)) return;
+        SetImportBusy(true);
+        try { await ImportFilesAsync(retry.Files, retry.Before); }
+        finally { SetImportBusy(false); }
+    }
+
     private async Task ImportFilesAsync(IReadOnlyList<IStorageFile> files, Guid? beforePageId)
     {
         var lifetime = Document.DocumentId;
@@ -216,6 +228,9 @@ public sealed partial class MainWindow : Window
         var initial = new List<ImportedPage>();
         long remaining = PageImages.Budget;
         var failures = new List<string>();
+        var retry = new List<IStorageFile>();
+        using var cancellation = new CancellationTokenSource();
+        _importCancellation = cancellation;
         try
         {
             if (files.Count == 0) StatusText.Text = "ยกเลิกนำเข้าภาพ";
@@ -224,19 +239,31 @@ public sealed partial class MainWindow : Window
             {
                 try
                 {
-                    StatusText.Text = $"กำลังนำเข้า {file.Name}…";
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    StatusText.Text = $"กำลังนำเข้า {file.Name}… · Esc เพื่อยกเลิก";
                     await using var stream = await file.OpenReadAsync();
-                    var image = await ImageImport.ReadAsync(file.Name, stream);
-                    if (_closed || Document.DocumentId != lifetime) { image.Dispose(); return; }
+                    var image = await ImageImport.ReadAsync(file.Name, stream, cancellation.Token);
+                    if (_closed || Document.DocumentId != lifetime || cancellation.IsCancellationRequested)
+                    { image.Dispose(); cancellation.Token.ThrowIfCancellationRequested(); return; }
                     imported.Add(image.Document);
                     var size = 4L * image.Document.PixelWidth * image.Document.PixelHeight;
                     if (imported.Count <= 3 && size <= remaining) { initial.Add(image); remaining -= size; }
                     else image.Dispose();
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
-                { failures.Add($"{file.Name}: {FileToastDetails(ex)}"); }
+                {
+                    retry.Add(file);
+                    failures.Add($"{file.Name} · {FileToastDetails(ex)}");
+                }
             }
             if (_closed || Document.DocumentId != lifetime) return;
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (files.Count > 0)
+            {
+                _failedImport = retry.Count == 0 ? null : (lifetime, beforePageId, retry.ToArray());
+                RetryImportButton.IsVisible = retry.Count != 0;
+                ToolTip.SetTip(RetryImportButton, $"ลองนำเข้า {retry.Count} ไฟล์ที่เปิดไม่สำเร็จอีกครั้ง");
+            }
             var added = imported.Count;
             if (added > 0)
             {
@@ -254,7 +281,13 @@ public sealed partial class MainWindow : Window
             }
             else if (added > 0) Notify(ImportActivity(beforePageId), ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว");
         }
-        finally { foreach (var image in initial) image.Dispose(); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { StatusText.Text = "ยกเลิกนำเข้าแล้ว · ยังไม่ได้เพิ่มหน้า"; }
+        finally
+        {
+            _importCancellation = null;
+            foreach (var image in initial) image.Dispose();
+        }
     }
 
     private void SetImportBusy(bool busy)
@@ -310,6 +343,8 @@ public sealed partial class MainWindow : Window
             PageCount.Text = $"{Document.Pages.Length} หน้า";
             UndoButton.IsEnabled = Document.CanUndo;
             RedoButton.IsEnabled = Document.CanRedo;
+            if (_failedImport is { } failed && failed.Document != Document.DocumentId) _failedImport = null;
+            RetryImportButton.IsVisible = _failedImport is { } retry && (retry.Before == null || Document.Pages.Any(p => p.Id == retry.Before));
             UpdateEditHistoryButton();
             var artwork = _images.Select(Document.Pages, Document.SelectedPage,
                 id => Document.Pages.FirstOrDefault(p => p.Id == id), ArtworkReady, reordered);
@@ -718,6 +753,8 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (_importCancellation != null && e.Key == Key.Escape)
+        { _importCancellation.Cancel(); e.Handled = true; return; }
         if (ProjectLoading.IsVisible)
         {
             if (e.Key == Key.Escape) { _fileCancellation?.Cancel(); e.Handled = true; }

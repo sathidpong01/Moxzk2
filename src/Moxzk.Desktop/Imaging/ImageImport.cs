@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Platform;
+using SkiaSharp;
 using Avalonia.Media.Imaging;
 using Moxzk.Desktop.Editing;
 
@@ -14,20 +16,22 @@ public static class ImageImport
     internal static IReadOnlyList<string> Extensions { get; } = [".png", ".jpg", ".jpeg", ".jfif", ".webp", ".bmp", ".gif"];
     private const int MaxThumbnailEdge = 320;
 
-    public static async Task<ImportedPage> ReadAsync(string name, Stream input)
+    public static async Task<ImportedPage> ReadAsync(string name, Stream input, CancellationToken token = default)
     {
         // Bound compressed input before invoking the native image decoder.
         const int maxBytes = 64 * 1024 * 1024;
         using var bytes = new MemoryStream();
         var buffer = new byte[81920];
         int read;
-        while ((read = await input.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
         {
             if (bytes.Length + read > maxBytes) throw new InvalidDataException("ภาพมีขนาดเกิน 64 MB");
             bytes.Write(buffer, 0, read);
         }
+        token.ThrowIfCancellationRequested();
+        if (bytes.Length == 0) throw new InvalidDataException("ไฟล์ว่าง");
         var data = bytes.ToArray();
-        return await Task.Run(() => Decode(data, name, null)).ConfigureAwait(false);
+        return await Task.Run(() => Decode(data, name, null), token).ConfigureAwait(false);
     }
 
     public static Task<ImportedPage> DecodeAsync(PageDocument page, CancellationToken cancellationToken = default) =>
@@ -119,9 +123,32 @@ public static class ImageImport
         catch { image.Dispose(); throw; }
     }
 
+    private static Bitmap DecodeImport(ReadOnlyMemory<byte> data, string name)
+    {
+        // Some decoders return a partially populated bitmap on truncated input. Check
+        // the result of the one full decode and use those very pixels for the thumbnail.
+        using var codec = SkiaBuffers.CreateCodec(data, out var stream);
+        using (stream)
+        {
+            if (codec == null) throw new ArgumentException($"ไม่รองรับชนิดภาพหรือส่วนหัวเสียหาย · {name}");
+            var info = codec.Info;
+            if ((long)info.Width * info.Height > 32_000_000) throw new InvalidDataException("ภาพมีความละเอียดเกิน 32 ล้านพิกเซล");
+            if (codec.EncodedFormat == SKEncodedImageFormat.Png && data.Span.LastIndexOf("IEND"u8) is var end &&
+                (end < 0 || end + 8 > data.Length) ||
+                codec.EncodedFormat == SKEncodedImageFormat.Jpeg && data.Span.LastIndexOf((ReadOnlySpan<byte>)[255, 217]) < 0)
+                throw new InvalidDataException("ข้อมูลท้ายภาพไม่ครบ");
+            using var pixels = new SKBitmap(info.Width, info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            SkiaBuffers.RecordDecode();
+            var result = codec.GetPixels(pixels.Info, pixels.GetPixels());
+            if (result != SKCodecResult.Success) throw new InvalidDataException("ข้อมูลภาพไม่ครบหรือเสียหาย");
+            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, pixels.GetPixels(),
+                new PixelSize(info.Width, info.Height), new Vector(96, 96), pixels.RowBytes);
+        }
+    }
+
     private static ImportedPage Decode(ReadOnlyMemory<byte> data, string name, PageDocument? stored)
     {
-        var image = DecodeArtwork(data, name, stored);
+        var image = stored == null ? DecodeImport(data, name) : DecodeArtwork(data, name, stored);
         try
         {
             var size = image.PixelSize;

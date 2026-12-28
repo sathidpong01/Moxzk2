@@ -247,6 +247,9 @@
               <ui:EditorIcon Data="{StaticResource IconImport}" />
             </Button>
             <Border Height="1" Background="{DynamicResource SemiColorBorder}" Margin="4,5" />
+            <Button Name="RetryImportButton" Classes="icon" IsVisible="False" ToolTip.Tip="ลองนำเข้าเฉพาะไฟล์ที่เปิดไม่สำเร็จ" AutomationProperties.Name="ลองนำเข้าไฟล์ที่เปิดไม่สำเร็จอีกครั้ง" Click="RetryImportClicked">
+              <ui:EditorIcon Data="{StaticResource IconRetry}" />
+            </Button>
             <Button Name="SaveButton" Classes="icon" ToolTip.Tip="บันทึกโปรเจกต์ · Ctrl+S" AutomationProperties.Name="บันทึกโปรเจกต์" Click="SaveProjectClicked">
               <ui:EditorIcon Data="{StaticResource IconSave}" />
             </Button>
