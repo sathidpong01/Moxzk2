@@ -337,7 +337,7 @@ public static class PageTranslation
         [.. page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(r =>
         {
             var text = page.Texts.FirstOrDefault(t => t.Id == r.TextId);
-            var target = new TranslationTarget(documentId, page.Id, text?.Id, r.Source, text?.Text ?? "", r.Id);
+            var target = new TranslationTarget(documentId, page.Id, text?.Id, r.Source, text?.Text ?? "", r.Id, FrameWork.Geometry(r));
             return new DialogueFrame(r.Id, r.Source, target.Text,
                 selected == r.Id || selected is null && (replaceExisting || !page.Evidence.Read.TryGetValue(r.Id, out var read) ||
                     FrameWork.MatchesRead(r, read)) && (r.Kind != TextRegionKind.BackgroundText || text is not null) &&
@@ -363,6 +363,13 @@ public static class PageTranslation
     });
     public static string SourceStamp(PageDocument page) => Hash(new
     {
+        dialogue = DialogueStamp(page),
+        crops = page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(FrameWork.Geometry)
+    });
+
+    // Preserve the existing story fingerprints across crop corrections and project upgrades.
+    internal static string DialogueStamp(PageDocument page) => Hash(new
+    {
         regions = page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(r => new { r.Id, r.Source, r.TextId, text = page.Texts.FirstOrDefault(t => t.Id == r.TextId)?.Text ?? "" }).ToArray(),
         standalone = page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source)).OrderBy(t => t.Id).Select(t => new { t.Id, t.Source, t.Text }).ToArray()
     });
@@ -381,7 +388,7 @@ public static class PageTranslation
             foreach (var page in pages.TakeWhile(p => p.Id != pageId))
             {
                 if (!forLayout) referencePages.Add(page);
-                var sourceStamp = SourceStamp(page);
+                var sourceStamp = DialogueStamp(page);
                 var memory = owner.Memories.FirstOrDefault(m => m.PageId == page.Id && m.SourceStamp == sourceStamp && m.PrefixStamp == stamp && m.OwnerStamp == ownerStamp);
                 if (memory is not null)
                 {
@@ -398,7 +405,7 @@ public static class PageTranslation
             if (owner.Accumulate)
             {
                 var current = owner.Memories.FirstOrDefault(m => m.PageId == pageId && m.PrefixStamp == stamp &&
-                    m.OwnerStamp == ownerStamp && m.SourceStamp == SourceStamp(sources));
+                    m.OwnerStamp == ownerStamp && m.SourceStamp == DialogueStamp(sources));
                 if (current != null)
                     foreach (var term in current.Terms) terms[term.Source] = term;
             }
@@ -499,6 +506,7 @@ public sealed partial class EditorDocument
                 placed.X + placed.Width > page.PixelWidth + .001 || placed.Y + placed.Height > page.PixelHeight + .001)) ||
             expected.Count != 0 || outputs.Sum(o => (long)o.Text.Length) > PageTranslation.PageOutputCharacters)
             return false;
+        if (!CanAddTexts(page, outputs.Count(o => o.Target.TextId is null && !o.PreserveArtwork))) return false;
         EndEdit();
         var updated = page;
         Guid? createdSelection = null;
@@ -518,7 +526,7 @@ public sealed partial class EditorDocument
                 var region = updated.Regions.First(r => r.Id == output.Target.RegionId);
                 if (output.PreserveArtwork)
                 {
-                    updated = updated with { Regions = updated.Regions.Replace(region, region with { Kind = TextRegionKind.BackgroundText }) };
+                    updated = updated with { Regions = updated.Regions.Replace(region, region.WithKind(TextRegionKind.BackgroundText)) };
                     continue;
                 }
                 var created = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height, Text: output.Text,
@@ -527,7 +535,7 @@ public sealed partial class EditorDocument
                 else if (output.Appearance is { } appearance) created = appearance.Apply(created);
                 var kind = region.Kind.IsOutsideBalloon() && output.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect ? output.Kind.Value : region.Kind;
                 updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region,
-                    region with { TextId = created.Id, Kind = kind, Speech = SpeechAnnotation.Bind(output.Speech, region, created) }) };
+                    region.WithKind(kind) with { TextId = created.Id, Speech = SpeechAnnotation.Bind(output.Speech, region, created) }) };
                 if (SelectedRegionId == region.Id && SelectedPageId == page.Id) createdSelection = created.Id;
             }
             updated = updated.Accept(text?.Id ?? updated.Texts[^1].Id, output.Target.Source);
@@ -537,7 +545,7 @@ public sealed partial class EditorDocument
         {
             const string fallbackLabel = "อ้างอิงต้นฉบับ · โมเดลไม่ได้ส่งสรุป\n";
             memory ??= new(fallbackLabel + PageTranslation.Summaries(target.Frames.Select(f => f.Source), 2000 - fallbackLabel.Length), []);
-            var record = new PageMemory(page.Id, PageTranslation.SourceStamp(updated), reference.PrefixStamp, reference.OwnerStamp, memory.Summary, memory.Terms);
+            var record = new PageMemory(page.Id, PageTranslation.DialogueStamp(updated), reference.PrefixStamp, reference.OwnerStamp, memory.Summary, memory.Terms);
             story = story with { Memories = [.. story.Memories.Where(m => m.PageId != page.Id), record] };
             story.Validate();
         }
@@ -601,9 +609,9 @@ public sealed partial class EditorDocument
         }
         EndEdit();
         var updated = page with { Regions = preserveArtwork
-            ? page.Regions.Replace(region, region with { Kind = TextRegionKind.BackgroundText })
+            ? page.Regions.Replace(region, region.WithKind(TextRegionKind.BackgroundText))
             : page.Regions.Remove(region) };
-        var next = Pages.Replace(page, updated);
+        var next = Pages.Replace(page, updated.TrackEdits(page));
 
         _undo.Push(new(new(preserveArtwork ? EditKind.EditRegion : EditKind.RemoveRegion, page.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
             Story, Story, _additionalTextIds));

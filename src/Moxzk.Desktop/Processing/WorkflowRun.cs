@@ -4,6 +4,8 @@ using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Settings;
+using Moxzk.Desktop.Imaging;
+using System.Runtime.CompilerServices;
 
 namespace Moxzk.Desktop.Processing;
 
@@ -135,6 +137,10 @@ public sealed class WorkflowRun
     public StoryContext? Guidance { get; set; }
     public bool Complete => Jobs.All(j => !j.WorkspaceReview && j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped);
 
+    // Readiness is refreshed on every workspace update. Layout once per immutable page.
+    private static readonly ConditionalWeakTable<PageDocument, OverflowCheck> OverflowChecks = new();
+    private sealed record OverflowCheck(bool Blocked);
+
     internal HashSet<Guid> ReadyPageIds(IEnumerable<PageDocument> pages)
     {
         var jobsByPage = Jobs.ToLookup(job => job.PageId);
@@ -154,6 +160,7 @@ public sealed class WorkflowRun
             if (!page.Texts.Any(text => !string.IsNullOrWhiteSpace(text.Text)) &&
                 page.Regions.Any(region => region.Kind != TextRegionKind.BackgroundText &&
                     string.IsNullOrWhiteSpace(region.Source) && unread[page.Id].Contains(region.Id))) continue;
+            if (OverflowChecks.GetValue(page, static p => new(p.Texts.Any(t => TextFitting.Overflows(p, t)))).Blocked) continue;
             ready.Add(page.Id);
         }
         return ready;

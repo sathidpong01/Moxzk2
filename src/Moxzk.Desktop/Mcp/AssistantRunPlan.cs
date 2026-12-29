@@ -33,11 +33,11 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
             // Lettering adjustments may replace spaces with line breaks after PageMemory was saved.
             // Compare locally for OCR only. Keep the exact stamp for translation and context validation.
             var unwrapped = p.Texts.Any(t => t.Text.Contains('\n') || t.Text.Contains('\r'))
-                ? PageTranslation.SourceStamp(p with
+                ? PageTranslation.DialogueStamp(p with
                 {
                     Texts = [.. p.Texts.Select(t => t with { Text = t.Text.ReplaceLineEndings(" ") })]
                 }) : null;
-            return new(PageTranslation.SourceStamp(p), unwrapped);
+            return new(PageTranslation.DialogueStamp(p), unwrapped);
         });
         return memory.SourceStamp != stamps.Current && memory.SourceStamp != stamps.Unwrapped;
     }

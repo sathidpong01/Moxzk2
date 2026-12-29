@@ -69,7 +69,7 @@ public sealed partial class McpWorkspaceBridge
                     if (TryGetString(change, "regionId", out var regionKey) && regionKey == "new")
                     {
                         if (!canEditRegions) return OutsidePlan;
-                        if (page.Regions.Length + added.Count >= 1000 ||
+                        if (page.Regions.Length + added.Count >= EditorDocument.MaxRegions ||
                             change.EnumerateObject().Any(p => p.Name is not ("regionId" or "expectedSource" or "newSource" or "bounds") &&
                                 p.Value.ValueKind != JsonValueKind.Null) ||
                             !TryGetString(change, "expectedSource", out var blank) || blank != "" ||
@@ -115,7 +115,7 @@ public sealed partial class McpWorkspaceBridge
                             return "เลือกเก็บภาพหรือลบกรอบอย่างเดียว";
                         if (delete && !LocalClean.HasMatchingPatch(page, region)) removed.Add(id);
                         else if (preserve && region.Kind.IsOutsideBalloon())
-                            changes.Add(id, region with { Kind = TextRegionKind.BackgroundText });
+                            changes.Add(id, region.WithKind(TextRegionKind.BackgroundText));
                         else return "กรอบมีชั้นแก้ภาพหรือเก็บภาพไม่ได้";
                         continue;
                     }
@@ -152,7 +152,7 @@ public sealed partial class McpWorkspaceBridge
                         region = Resize(region, x, y, w, h);
                     }
                     if (!correct && !resize) return "ระบุการแก้ไขกรอบ";
-                    changes.Add(id, preserve ? region with { Kind = TextRegionKind.BackgroundText } : region);
+                    changes.Add(id, preserve ? region.WithKind(TextRegionKind.BackgroundText) : region);
                 }
                 token.ThrowIfCancellationRequested();
                 doc.ApplyVisualReview(page, [.. page.Regions.Where(r => !removed.Contains(r.Id)).Select(r => changes.GetValueOrDefault(r.Id, r)), .. added]);

@@ -575,7 +575,7 @@ internal static partial class McpChecks
             };
             var cleanOnly = readyPage with { Regions = [readyRegion with { TextId = savedText.Id }], Texts = [savedText] };
             var remaining = CreateFixturePage("remaining.png", punctuation);
-            var memory = new PageMemory(finished.Id, PageTranslation.SourceStamp(finished), new string('A', 64),
+            var memory = new PageMemory(finished.Id, PageTranslation.DialogueStamp(finished), new string('A', 64),
                 new string('B', 64), "done", []);
             var savedStory = new StoryContext { Memories = [memory] };
             var rewrapped = finished with { Texts = [savedText with { Text = "ดี\nมาก" }] };

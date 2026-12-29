@@ -67,9 +67,9 @@ public sealed partial class EditorDocument
             results.Select(r => r.Target.RegionId).Distinct().Count() != results.Count) return false;
         EndEdit(); var page = Pages.First(p => p.Id == pageId);
         var values = results.ToDictionary(r => r.Target.RegionId, r => r.Text.Trim());
-        var regions = page.Regions.Select(r => values.TryGetValue(r.Id, out var text) ? r with { Source = text } : r).ToImmutableArray();
-        if (page.Regions.SequenceEqual(regions)) return true;
-        var next = Pages.Replace(page, (page with { Regions = regions }).TrackEdits(page));
+        var updated = page.AcceptReadings(values);
+        if (updated == page) return true;
+        var next = Pages.Replace(page, updated);
         _undo.Push(new(new(EditKind.Read, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
@@ -92,7 +92,7 @@ public sealed partial class EditorDocument
         }).ToImmutableArray();
         if (page.Texts.SequenceEqual(texts)) return true;
         EndEdit();
-        var fitted = (page with { Texts = texts }).RecordFit(texts.Where(t => captured.Any(c => c.Id == t.Id)), false);
+        var fitted = (page with { Texts = texts }).RecordFit(texts.Where((t, index) => t != page.Texts[index]), false);
         var next = Pages.Replace(page, fitted);
         var install = Dialogue is null ? layouts?.Values.Select(v => v.Dialogue).FirstOrDefault(d => d is { Valid: true }) : null;
         _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story,

@@ -37,7 +37,9 @@ public sealed partial class MainWindow
             if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete(Controls.ToastActivity.Detect, "ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }
             ShowDetection();
         }
-        DetectionApplyButton.IsEnabled = (!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
+        var selectedCount = _detectionChoices?.Count(c => c.Included) ?? 0;
+        var available = EditorDocument.MaxRegions - target.Page.Regions.Length;
+        DetectionApplyButton.IsEnabled = (!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && _detectionCancellation is null && !_detectionInvalidated && selectedCount > 0 && selectedCount <= available;
         DetectionStartButton.IsVisible = !_reviewingDetectionBatch && _detectionChoices is null;
         DetectionStartButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated;
         DetectionStartButton.Content = File.Exists(LocalDetection.ModelPath) ? "ตรวจจับหน้านี้" : "ดาวน์โหลดโมเดล 11 MB และตรวจจับ";
@@ -157,7 +159,11 @@ public sealed partial class MainWindow
     private void UpdateDetectionPreview()
     {
         DetectionImage.SetCandidates(_detectionChoices?.Select(c => (c.Box, c.Included)).ToArray() ?? [], DetectionResults.SelectedIndex);
-        DetectionCount.Text = $"เลือก {_detectionChoices?.Count(c => c.Included) ?? 0}/{_detectionChoices?.Count ?? 0} กรอบใหม่ · สูงสุด {LocalDetection.MaximumCandidates} กรอบ · เพิ่มต่อท้ายกรอบเดิมตามลำดับนี้";
+        var count = _detectionChoices?.Count(c => c.Included) ?? 0;
+        var available = EditorDocument.MaxRegions - (_detectionTarget?.Page.Regions.Length ?? 0);
+        DetectionCount.Text = count > available
+            ? $"เลือกไว้ {count} กรอบ · หน้านี้เพิ่มได้อีก {available} กรอบ กรุณาลดจำนวนที่เลือก"
+            : $"เลือก {count}/{_detectionChoices?.Count ?? 0} กรอบใหม่ · สูงสุด {LocalDetection.MaximumCandidates} กรอบ · เพิ่มต่อท้ายกรอบเดิมตามลำดับนี้";
         RefreshDetectionState();
     }
     private void DetectionSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateDetectionPreview();

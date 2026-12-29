@@ -1497,7 +1497,7 @@ public sealed partial class McpWorkspaceBridge
             if (page.Id == pageId)
                 break;
 
-            var sourceStamp = PageTranslation.SourceStamp(page);
+            var sourceStamp = PageTranslation.DialogueStamp(page);
             var memory = owner.Memories.FirstOrDefault(m =>
                 m.PageId == page.Id &&
                 m.SourceStamp == sourceStamp &&

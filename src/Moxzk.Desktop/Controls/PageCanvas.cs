@@ -562,9 +562,9 @@ public sealed partial class PageCanvas : Control
             else if (AddMode)
             {
                 if (!new Rect(0, 0, _page.PixelWidth, _page.PixelHeight).Contains(position)) return;
-                _document.AddText(position.X, position.Y, DefaultFontFamily);
+                var created = _document.AddText(position.X, position.Y, DefaultFontFamily);
                 AddMode = false;
-                EditTextRequested?.Invoke();
+                if (created) EditTextRequested?.Invoke();
                 e.Handled = true;
                 return;
             }
@@ -745,8 +745,8 @@ public sealed partial class PageCanvas : Control
         EndInteraction();
         if (create && preview is { } region)
         {
-            _document?.AddRegion(region.X, region.Y, region.Width, region.Height);
-            EditSourceRequested?.Invoke();
+            if (_document?.AddRegion(region.X, region.Y, region.Width, region.Height) == true)
+                EditSourceRequested?.Invoke();
         }
     }
 
@@ -854,17 +854,17 @@ public sealed partial class PageCanvas : Control
             var center = ScreenToPage(new Point(Bounds.Width / 2, Bounds.Height / 2));
             var width = Math.Min(260, _page.PixelWidth);
             var height = Math.Min(140, _page.PixelHeight);
-            _document?.AddRegion(Math.Clamp(center.X - width / 2, 0, _page.PixelWidth - width),
-                Math.Clamp(center.Y - height / 2, 0, _page.PixelHeight - height), width, height);
-            EditSourceRequested?.Invoke();
+            if (_document?.AddRegion(Math.Clamp(center.X - width / 2, 0, _page.PixelWidth - width),
+                Math.Clamp(center.Y - height / 2, 0, _page.PixelHeight - height), width, height) == true)
+                EditSourceRequested?.Invoke();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && AddMode && _page is not null)
         {
             var center = ScreenToPage(new Point(Bounds.Width / 2, Bounds.Height / 2));
-            _document?.AddText(center.X - 130, center.Y - 70, DefaultFontFamily);
+            var created = _document?.AddText(center.X - 130, center.Y - 70, DefaultFontFamily);
             AddMode = false;
-            EditTextRequested?.Invoke();
+            if (created == true) EditTextRequested?.Invoke();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && _document?.SelectedText is not null && !_document.HasMultipleTexts) { EditTextRequested?.Invoke(); e.Handled = true; }

@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         InitializeToasts();
         InitializeRecovery(recoveryRoot);
         FontFamilyInput.ItemsSource = FloatingFontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
+        Document.LimitReached += message => Notify(ToastActivity.Workflow, ToastKind.Warning, "เพิ่มงานเกินขีดจำกัด", message);
         Document.Changed += RefreshDocument;
         Document.Changed += TrackAutomationPages;
         Document.HistoryRestored += CancelTranslation;
@@ -182,6 +183,7 @@ public sealed partial class MainWindow : Window
     {
         if (beforePageId is not null && !Document.Pages.Any(p => p.Id == beforePageId))
             throw new ArgumentException("หน้าที่เลือกสำหรับแทรกไม่มีอยู่แล้ว กรุณาเลือกตำแหน่งใหม่", nameof(beforePageId));
+        if (!Document.CanAddPages(images.Count)) return;
         CommitPendingEdits();
         foreach (var image in images) _images.Add(image);
         Document.AddPages(images.Select(image => image.Document), beforePageId);
@@ -225,6 +227,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ImportFilesAsync(IReadOnlyList<IStorageFile> files, Guid? beforePageId)
     {
+        if (!Document.CanAddPages(files.Count)) return;
         var lifetime = Document.DocumentId;
         var imported = new List<PageDocument>();
         var initial = new List<ImportedPage>();
@@ -269,6 +272,7 @@ public sealed partial class MainWindow : Window
             var added = imported.Count;
             if (added > 0)
             {
+                if (!Document.CanAddPages(added)) return;
                 CommitPendingEdits();
                 foreach (var image in initial) _images.Add(image);
                 initial.Clear();

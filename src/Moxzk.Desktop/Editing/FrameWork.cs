@@ -37,7 +37,9 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
     {
         patch.X, patch.Y, patch.Width, patch.Height, Image = Convert.ToHexString(SHA256.HashData(patch.Image.Span))
     }));
-    internal static string Geometry(SourceRegion r) => PageTranslation.Hash(new { r.X, r.Y, r.Width, r.Height, r.TextShape, r.Kind, r.Balloon });
+    private static readonly ConditionalWeakTable<SourceRegion, string> Geometries = new();
+    internal static string Geometry(SourceRegion region) => Geometries.GetValue(region, static r =>
+        PageTranslation.Hash(new { r.X, r.Y, r.Width, r.Height, r.TextShape, r.Kind, r.Balloon }));
     // Translation can classify OCR free text without changing its bounds or quadrilateral.
     internal static bool MatchesRead(SourceRegion r, string stamp) =>
         stamp == Geometry(r) ||
@@ -114,10 +116,11 @@ internal sealed record FrameWork(Guid Id, WorkState Read, WorkState Translate, W
         if (page.Evidence.Fit.TryGetValue(t.Id, out var proof))
         {
             var current = FitBasis(page, t, proof.Manual);
-            if (current == proof) return WorkState.Done;
+            if (current == proof) return TextFitting.Overflows(page, t) ? WorkState.Review : WorkState.Done;
             if (proof.Layout != current.Layout || proof.Manual) return WorkState.Review;
         }
-        return TextFitting.FontSizeToFit(t) is { } size && size < t.FontSize ? WorkState.Pending : WorkState.Done;
+        if (TextFitting.FontSizeToFit(t) is not { } size) return WorkState.Review;
+        return size < t.FontSize ? WorkState.Pending : WorkState.Done;
     }
 
     private static readonly ConditionalWeakTable<PageDocument, Dictionary<WorkflowRecipe, FrameWork[]>> Plans = new();

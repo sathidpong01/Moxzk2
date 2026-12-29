@@ -411,7 +411,7 @@ internal static class StoryBibleChecks
                     pages.Add(page);
                     if (i < 2)
                     {
-                        var srcStamp = PageTranslation.SourceStamp(page);
+                        var srcStamp = PageTranslation.DialogueStamp(page);
                         var mem = new PageMemory(page.Id, srcStamp, prefixStamp, ownerStamp, $"สรุปหน้า {i + 1}", []);
                         memories.Add(mem);
                         prefixStamp = PageTranslation.Hash(new { previous = prefixStamp, page.Id, sourceStamp = srcStamp, memory = mem });

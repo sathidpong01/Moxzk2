@@ -81,6 +81,13 @@ public sealed record SourceRegion(Guid Id, double X, double Y, double Width, dou
     public double? LineAngle { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SpeechAnnotation? Speech { get; init; }
+
+    internal SourceRegion WithKind(TextRegionKind kind) => this with
+    {
+        Kind = kind,
+        LineAngle = kind == TextRegionKind.FreeText ? LineAngle : null,
+        TextShape = kind.IsOutsideBalloon() ? TextShape : null
+    };
 }
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages)
 {
@@ -88,7 +95,7 @@ public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableAr
     public WorkflowRecipe? Workflow { get; init; }
     public DialogueScale? Dialogue { get; init; }
 }
-public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null);
+public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null, string? RegionStamp = null);
 public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, double X, double Y, double Width, double Height, string Source);
 public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
 
@@ -135,6 +142,24 @@ public sealed partial class EditorDocument
     public bool CanUndo => _undo.Count > 0 || _editStart is { } start && (start != Pages || _editStory != Story);
     public bool CanRedo => _redo.Count > 0;
     public event Action? Changed;
+    internal const int MaxPages = 1000, MaxRegions = 1000, MaxTexts = 1000;
+    internal event Action<string>? LimitReached;
+
+    internal bool CanAddPages(int count) => count <= MaxPages - Pages.Length ||
+        ReportLimit($"โปรเจกต์รองรับ {MaxPages:N0} หน้า · เพิ่มได้อีก {MaxPages - Pages.Length:N0} หน้า");
+
+    private bool CanAddRegions(PageDocument page, int count) => count <= MaxRegions - page.Regions.Length ||
+        ReportLimit($"หน้านี้รองรับ {MaxRegions:N0} กรอบต้นฉบับ · เพิ่มได้อีก {MaxRegions - page.Regions.Length:N0} กรอบ");
+
+    private bool CanAddTexts(PageDocument page, int count) => count <= MaxTexts - page.Texts.Length ||
+        ReportLimit($"หน้านี้รองรับ {MaxTexts:N0} ข้อความ · เพิ่มได้อีก {MaxTexts - page.Texts.Length:N0} ข้อความ");
+
+    private bool ReportLimit(string message)
+    {
+        LimitReached?.Invoke(message);
+        return false;
+    }
+
     public event Action? HistoryRestored;
 
     public ProjectSnapshot CaptureSnapshot(bool commitEdit = true)
@@ -181,9 +206,9 @@ public sealed partial class EditorDocument
 
     public void AddPages(IEnumerable<PageDocument> pages, Guid? beforePageId = null)
     {
-        EndEdit();
         var added = pages.ToImmutableArray();
-        if (added.IsEmpty) return;
+        if (added.IsEmpty || !CanAddPages(added.Length)) return;
+        EndEdit();
         if (added.Any(p => p.PixelWidth <= 0 || p.PixelHeight <= 0 || p.Artwork.IsEmpty) ||
             Pages.Select(p => p.Id).Concat(added.Select(p => p.Id)).Distinct().Count() != Pages.Length + added.Length)
             throw new ArgumentException("Pages must have valid artwork, dimensions and unique identities.", nameof(pages));
@@ -269,9 +294,9 @@ public sealed partial class EditorDocument
         Changed?.Invoke();
     }
 
-    public void AddRegion(double x, double y, double width, double height)
+    public bool AddRegion(double x, double y, double width, double height)
     {
-        if (SelectedPage is not { } page) return;
+        if (SelectedPage is not { } page || !CanAddRegions(page, 1)) return false;
         ValidateRegionBounds(page, x, y, width, height);
         EndEdit();
         var region = new SourceRegion(Guid.NewGuid(), x, y, width, height);
@@ -279,6 +304,7 @@ public sealed partial class EditorDocument
         SelectedTextId = null;
         _additionalTextIds = [];
         ReplacePage(page with { Regions = page.Regions.Add(region) }, EditKind.AddRegion);
+        return true;
     }
 
     public void UpdateRegion(SourceRegion region)
@@ -300,12 +326,7 @@ public sealed partial class EditorDocument
         if (Pages.FirstOrDefault(p => p.Id == pageId) is not { } page) return false;
         if (page.Regions.FirstOrDefault(r => r.Id == regionId) is not { } region) return false;
         if (region.Kind == kind) return false;
-        var updated = region with
-        {
-            Kind = kind,
-            LineAngle = kind == TextRegionKind.FreeText ? region.LineAngle : null,
-            TextShape = kind.IsOutsideBalloon() ? region.TextShape : null
-        };
+        var updated = region.WithKind(kind);
         EndEdit();
         var next = Pages.Replace(page, page with { Regions = page.Regions.Replace(region, updated) });
         _undo.Push(new(new(EditKind.EditRegion, page.Id), Pages, next, page.Id, SelectedTextId, SelectedRegionId, Story, Story));
@@ -343,6 +364,7 @@ public sealed partial class EditorDocument
         var ids = Pages.SelectMany(p => p.Texts.Select(t => t.Id).Concat(p.Regions.Select(r => r.Id)).Concat(p.Patches.Select(v => v.Id)).Append(p.Id)).ToHashSet();
         if (regions.Any(r => ids.Contains(r.Id))) return false;
         var page = Pages.First(p => p.Id == target.Page.Id);
+        if (!CanAddRegions(page, regions.Length)) return false;
         if (regions.Any(r => !Enum.IsDefined(r.Kind) || r.Balloon is { } balloon && !balloon.IsInside(page) ||
             r.TextShape is { } shape && (!r.Kind.IsOutsideBalloon() || !shape.IsInside(r)))) return false;
         try { foreach (var region in regions) ValidateRegionBounds(page, region.X, region.Y, region.Width, region.Height); }
@@ -381,9 +403,9 @@ public sealed partial class EditorDocument
         Changed?.Invoke();
     }
 
-    public void AddText(double x, double y, string fontFamily = TextObject.DefaultFontFamily)
+    public bool AddText(double x, double y, string fontFamily = TextObject.DefaultFontFamily)
     {
-        if (SelectedPage is not { } page) return;
+        if (SelectedPage is not { } page || !CanAddTexts(page, 1)) return false;
         if (!TextObject.IsValidFontFamily(fontFamily)) throw new ArgumentException("Invalid font family.", nameof(fontFamily));
         EndEdit();
         var width = Math.Min(260, page.PixelWidth);
@@ -395,6 +417,7 @@ public sealed partial class EditorDocument
         SelectedRegionId = null;
         _additionalTextIds = [];
         ReplacePage(page with { Texts = page.Texts.Add(text) }, EditKind.AddText);
+        return true;
     }
 
     public void UpdateText(TextObject text)
@@ -470,7 +493,8 @@ public sealed partial class EditorDocument
 
     public TranslationTarget? CaptureTranslationTarget() => !HasMultipleTexts && SelectedPage is { } page &&
         (SelectedText is not null || SelectedRegion is not null) && !string.IsNullOrWhiteSpace(SelectedSource)
-        ? new(DocumentId, page.Id, SelectedTextId, SelectedSource, SelectedText?.Text ?? "", SourceOfSelection?.Id) : null;
+        ? new(DocumentId, page.Id, SelectedTextId, SelectedSource, SelectedText?.Text ?? "", SourceOfSelection?.Id,
+            SourceOfSelection is { } r ? FrameWork.Geometry(r) : null) : null;
 
     public ImmutableArray<TranslationTarget> CaptureTranslationTargets(IReadOnlySet<Guid> pageIds, bool replaceExisting = false) =>
         [.. Pages.Where(p => pageIds.Contains(p.Id)).SelectMany(page => PageTranslation.Frames(DocumentId, page, replaceExisting: replaceExisting))
@@ -482,7 +506,8 @@ public sealed partial class EditorDocument
         var page = Pages.FirstOrDefault(p => p.Id == target.PageId);
         var text = page?.Texts.FirstOrDefault(t => t.Id == target.TextId);
         var region = page?.Regions.FirstOrDefault(r => r.Id == target.RegionId);
-        return page is not null && (target.RegionId is null || region is not null && region.TextId == target.TextId) &&
+        return page is not null && (target.RegionId is null || region is not null &&
+            region.TextId == target.TextId && target.RegionStamp == FrameWork.Geometry(region)) &&
             (target.TextId is null || text is not null) && (region?.Source ?? text?.Source) == target.Source && (text?.Text ?? "") == target.Text;
     }
 
@@ -542,8 +567,9 @@ public sealed partial class EditorDocument
         EndEdit();
         var page = Pages.First(p => p.Id == target.PageId);
         var region = page.Regions.First(r => r.Id == target.RegionId);
-        if (region.Source == source) return true;
-        var next = Pages.Replace(page, (page with { Regions = page.Regions.Replace(region, region with { Source = source }) }).TrackEdits(page));
+        var updated = page.AcceptReadings(new Dictionary<Guid, string> { [region.Id] = source });
+        if (updated == page) return true;
+        var next = Pages.Replace(page, updated);
         _undo.Push(new(new(EditKind.Read, page.Id), Pages, next, page.Id, region.TextId, region.Id, Story, Story));
         _redo.Clear();
         Pages = next;
@@ -560,6 +586,7 @@ public sealed partial class EditorDocument
         var page = Pages.First(p => p.Id == target.PageId);
         var text = page.Texts.FirstOrDefault(t => t.Id == target.TextId);
         var region = page.Regions.FirstOrDefault(r => r.Id == target.RegionId);
+        if (text is null && !CanAddTexts(page, 1)) return false;
         EndEdit();
         if (text?.Text == translation && !TranslationBasis.Changed(page, text, target.Source) && page.TranslationSources.ContainsKey(text.Id)) return true;
         PageDocument updated;

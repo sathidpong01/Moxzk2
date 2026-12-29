@@ -20,6 +20,23 @@ internal static class TranslationBasis
     internal static PageDocument Accept(this PageDocument page, Guid id, string source) =>
         page with { TranslationSources = page.TranslationSources.SetItem(id, Stamp(source)) };
 
+    internal static PageDocument AcceptReadings(this PageDocument page, IReadOnlyDictionary<Guid, string> values)
+    {
+        System.Collections.Immutable.ImmutableArray<SourceRegion>.Builder? regions = null;
+        var read = page.Evidence.Read;
+        for (var i = 0; i < page.Regions.Length; i++)
+        {
+            var region = page.Regions[i];
+            if (!values.TryGetValue(region.Id, out var value)) continue;
+            if (region.Source != value)
+                (regions ??= page.Regions.ToBuilder())[i] = region with { Source = value };
+            else if (read.TryGetValue(region.Id, out var stamp) && !FrameWork.MatchesRead(region, stamp))
+                read = read.SetItem(region.Id, FrameWork.Geometry(region));
+        }
+        var current = read == page.Evidence.Read ? page : page with { Evidence = page.Evidence with { Read = read } };
+        return regions is null ? current : (current with { Regions = regions.MoveToImmutable() }).TrackEdits(current);
+    }
+
     // Source lives on the linked region, or on the lettering after unlinking.
     // An old project gets its first comparison point only when content is edited.
     internal static PageDocument TrackEdits(this PageDocument next, PageDocument previous)

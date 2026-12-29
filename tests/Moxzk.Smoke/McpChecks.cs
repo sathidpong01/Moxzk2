@@ -1371,11 +1371,22 @@ internal static partial class McpChecks
         document.EndEdit();
         var moved = Fetch()[2]!;
         Check(moved["frames"]![0]!["source"]!.GetValue<string>() == "B" &&
-            JsonNode.DeepEquals(initial[2]!["sourceStamp"], moved["sourceStamp"]) &&
-            !JsonNode.DeepEquals(initial[2]!["packetStamp"], moved["packetStamp"]), "Move did not isolate packet identity.");
+            !JsonNode.DeepEquals(initial[2]!["sourceStamp"], moved["sourceStamp"]) &&
+            !JsonNode.DeepEquals(initial[2]!["packetStamp"], moved["packetStamp"]), "Moving a crop retained an obsolete request or frame order.");
         document.Undo();
-        Check(JsonNode.DeepEquals(initial[2]!["packetStamp"], Fetch()[2]!["packetStamp"]), "Undo did not restore packet.");
+        var restored = Fetch()[2]!;
+        Check(JsonNode.DeepEquals(initial[2]!["packetStamp"], restored["packetStamp"]) &&
+            JsonNode.DeepEquals(initial[2]!["sourceStamp"], restored["sourceStamp"]), "Undo did not restore packet.");
         document.Redo();
+        var staleSource = client.CallTool("apply_page_translation", new JsonObject
+        {
+            ["documentId"] = doc, ["pageId"] = changed.Id.ToString(),
+            ["sourceStamp"] = initial[2]!["sourceStamp"]!.DeepClone(),
+            ["packetStamp"] = moved["packetStamp"]!.DeepClone(),
+            ["translations"] = new JsonArray(new JsonObject { ["id"] = "f1", ["text"] = "เอ" })
+        });
+        Check(staleSource.IsError && staleSource.Text.Contains("sourceStamp", StringComparison.Ordinal) &&
+            document.SelectedPage!.Texts.IsEmpty, "A fresh frame order hid an obsolete translation.");
         var entries = new JsonArray();
         foreach (var page in initial)
             entries.Add(new JsonObject
@@ -1384,6 +1395,8 @@ internal static partial class McpChecks
                 ["packetStamp"] = page["packetStamp"]!.DeepClone(),
                 ["translations"] = new JsonArray(new JsonObject { ["id"] = "f1", ["text"] = "เอ" })
             });
+        // Isolate stale ordering from the source check above.
+        entries[2]!["sourceStamp"] = moved["sourceStamp"]!.DeepClone();
         var (_, message, result) = client.CallTool("apply_pages_translation",
             new JsonObject { ["documentId"] = doc, ["pages"] = entries });
         Check(result?["appliedCount"]?.GetValue<int>() == 4 && result["failedCount"]!.GetValue<int>() == 1 &&
@@ -2261,7 +2274,7 @@ internal static partial class McpChecks
             for (var i = 0; i < 41; i++)
             {
                 var curPage = window.Document.Pages[i];
-                var srcStamp = PageTranslation.SourceStamp(curPage);
+                var srcStamp = PageTranslation.DialogueStamp(curPage);
                 var existingMem = storyWithMemories.Memories.FirstOrDefault(m =>
                     m.PageId == curPage.Id &&
                     m.SourceStamp == srcStamp &&

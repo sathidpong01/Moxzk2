@@ -146,7 +146,7 @@ public static class ProjectFile
         story.Validate();
         if (manifest.Version == 14 && (story.Bible is null || story.Bible.IsEmpty))
             throw new InvalidDataException("โปรเจกต์เวอร์ชัน 14 ต้องมีข้อมูล StoryBible ที่ไม่ว่าง");
-        if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || manifest.Pages.Any(p =>
+        if (manifest.Pages.IsDefault || manifest.Pages.Length > EditorDocument.MaxPages || manifest.Pages.Any(p =>
                 p is null || p.Patches is { } patches && (patches.IsDefault || patches.Length > 128) ||
                 p.Paint is { IsDefault: true } || (manifest.Version >= 10) != (p.Paint is not null)) ||
             archive.Entries.Count != manifest.Pages.Length + 1L + manifest.Pages.Sum(p => (long)(p.Patches?.Length ?? 0) + (p.Paint?.Length ?? 0)))
@@ -247,7 +247,7 @@ public static class ProjectFile
 
     private static Task ValidateAsync(ImmutableArray<PageDocument> pages, CancellationToken cancellationToken, bool decodePixels)
     {
-        CheckData(!pages.IsDefault && pages.Length <= 1000, "โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
+        CheckData(!pages.IsDefault && pages.Length <= EditorDocument.MaxPages, "โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
         var pageIds = new HashSet<Guid>();
         var objectIds = new HashSet<Guid>();
         long total = 0;
@@ -258,8 +258,8 @@ public static class ProjectFile
             cancellationToken.ThrowIfCancellationRequested();
             CheckData(page is not null && page.Id != Guid.Empty && pageIds.Add(page.Id) && !string.IsNullOrWhiteSpace(page.Name) && page.Name.Length <= 1024 &&
                 page.PixelWidth > 0 && page.PixelHeight > 0 && (long)page.PixelWidth * page.PixelHeight <= 32_000_000 &&
-                page.Artwork.Length is >= 1 and <= MaxImageBytes && !page.Texts.IsDefault && page.Texts.Length <= 1000 &&
-                !page.Regions.IsDefault && page.Regions.Length <= 1000 && !page.Patches.IsDefault && page.Patches.Length <= 128 && !page.Paint.IsDefault,
+                page.Artwork.Length is >= 1 and <= MaxImageBytes && !page.Texts.IsDefault && page.Texts.Length <= EditorDocument.MaxTexts &&
+                !page.Regions.IsDefault && page.Regions.Length <= EditorDocument.MaxRegions && !page.Patches.IsDefault && page.Patches.Length <= 128 && !page.Paint.IsDefault,
                 "ข้อมูลหน้า ภาพ หรือรหัสหน้าไม่ถูกต้อง");
             entries += (long)page.Patches.Length + page.Paint.Length;
             CheckData(entries <= MaxArchiveEntries, "จำนวนไฟล์ในโปรเจกต์เกินที่กำหนด");

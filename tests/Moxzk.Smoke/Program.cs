@@ -333,6 +333,12 @@ png.Position = 0;
 var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
 png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+if (args is ["--frame-integrity"])
+{
+    FrameIntegrityChecks.Run(first.Document);
+    SourceRegionChecks.Run(first, null);
+    return;
+}
 if (args is ["--project-checks"])
 {
     ProjectChecks.Run(first, second);
@@ -372,6 +378,7 @@ if (!editorOnly)
 {
 EditorPropertyChecks.Run();
 FrameWorkChecks.Run();
+FrameIntegrityChecks.Run(first.Document);
 ThaiLayoutChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-thai-layout-" + Guid.NewGuid().ToString("N")));
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

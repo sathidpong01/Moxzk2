@@ -72,7 +72,7 @@ internal static class LetteringChecks
             var original = new TextObject(Guid.NewGuid(), 40, 50, 160, 110, Text: Thai, FontSize: 64);
             var linked = page with { Texts = [original], Regions = [region with { TextId = original.Id }] };
             var reference = PageTranslation.Reference([linked], new(), page.Id, "th");
-            var memory = new PageMemory(page.Id, PageTranslation.SourceStamp(linked), reference.PrefixStamp,
+            var memory = new PageMemory(page.Id, PageTranslation.DialogueStamp(linked), reference.PrefixStamp,
                 reference.OwnerStamp, "", [new("journey", "ลำบากเอาเรื่อง")]);
             var story = new StoryContext { Memories = [memory] };
             Check(PageTranslation.Reference([linked], story, page.Id, "th", forLayout: true).Terms.Length == 1 &&

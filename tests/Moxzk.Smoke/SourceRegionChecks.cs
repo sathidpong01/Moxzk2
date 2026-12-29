@@ -60,7 +60,8 @@ internal static class SourceRegionChecks
         document.UpdateSource("ARE YOU AWAKE?");
         var target = document.CaptureTranslationTarget()!;
         document.UpdateRegion(region with { Source = target.Source, X = 110 });
-        Check(document.TryApplyTranslation(target, "ตื่นแล้วเหรอ?"), "Moving a source crop invalidated a text-only translation.");
+        Check(!document.TryApplyTranslation(target, "stale"), "Moved source crop accepted an old translation.");
+        Check(document.TryApplyTranslation(document.CaptureTranslationTarget()!, "ตื่นแล้วเหรอ?"), "Fresh translation failed after a crop move.");
         var text = document.SelectedText!;
         Check(document.SelectedRegion!.TextId == text.Id && text.X == 110 && text.Source == "", "Translation did not create linked lettering at the current region.");
         document.Undo();
@@ -245,10 +246,12 @@ internal static class SourceRegionChecks
         var start = At(beforeReply.X + 30, beforeReply.Y + 30);
         window.MouseDown(start, MouseButton.Left);
         window.MouseMove(start + new Vector(15, 10), RawInputModifiers.LeftMouseButton);
-        handler.Pending.SetResult(Handler.Reply());
-        UiPump.Until(() => window.FindControl<TextBlock>("TranslationStatus")!.Text!.Contains("รอให้ปล่อย", StringComparison.Ordinal));
-        Check(!translating.IsCompleted, "Translation interrupted crop movement.");
-        window.MouseUp(start + new Vector(15, 10), MouseButton.Left); UiPump.Wait(translating);
+        handler.Pending.SetResult(CloudFixture.TextReply("ผลเก่าที่ต้องถูกทิ้ง"));
+        UiPump.Wait(translating);
+        Check(canvas.IsEditingSelection && document.SelectedText == movedText, "Stale translation interrupted crop movement.");
+        window.MouseUp(start + new Vector(15, 10), MouseButton.Left);
+        Check(document.SelectedRegion!.X > beforeReply.X && document.SelectedText == movedText,
+            "Moving the crop lost its position or accepted the stale translation.");
         handler.Pending = null;
         canvas.Focus(); Press(Key.Escape); Press(Key.R);
         var count = document.SelectedPage!.Regions.Length;
@@ -294,7 +297,17 @@ internal static class SourceRegionChecks
         canvas.Focus(); Press(Key.Delete);
         Check(document.SelectedPage!.Regions.Length == count && document.SelectedText?.Text == "ตื่นแล้วเหรอ?", "Canvas Delete removed lettering along with crop.");
         document.Undo();
-        document.MarkSaved(document.CaptureSnapshot()); window.Close();
+        document.LoadProject([fixture.Document with
+        {
+            Regions = [.. Enumerable.Range(0, EditorDocument.MaxRegions).Select(_ => new SourceRegion(Guid.NewGuid(), 10, 10, 12, 12))]
+        }]);
+        canvas.RegionMode = true;
+        canvas.Focus();
+        Drag(At(100, 100), At(320, 360));
+        Check(!document.IsDirty && !document.CanUndo && document.SelectedRegion == null &&
+            ToastChecks.Host(window).History.Any(t => t.Title == "เพิ่มงานเกินขีดจำกัด"),
+            "Drawing over the region limit changed history or failed to explain the limit.");
+        window.Close();
 
         var old = new MainWindow(store, new GoogleApiClient(http));
         old.Show();

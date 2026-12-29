@@ -633,7 +633,7 @@ public sealed partial class MainWindow
             {
                 case WorkflowStep.Detect:
                     var regions = payload.Regions.Where((_, i) => payload.Included.ElementAtOrDefault(i)).ToImmutableArray();
-                    if (page.Regions.Length + regions.Length > 1000) { job.Error = "หน้านี้จะเกิน 1,000 กรอบ · ลดกรอบที่เลือก"; return false; }
+                    if (page.Regions.Length + regions.Length > EditorDocument.MaxRegions) { job.Error = "หน้านี้จะเกิน 1,000 กรอบ · ลดกรอบที่เลือก"; return false; }
                     applied = regions.IsEmpty || Document.TryAddDetectedRegions(new(Document.DocumentId, page), regions);
                     break;
                 case WorkflowStep.Read:

@@ -64,7 +64,7 @@ internal static class RecoveryChecks
                 Patches = [new(Guid.NewGuid(), 5, 5, 10, 10, patchBytes.ToArray())] };
             var doc = new EditorDocument(); doc.AddPages([page]); doc.UpdateStory(doc.Story with { Notes = "Owner notes", Glossary = "Robin → โรบิน" });
             var reference = PageTranslation.Reference(doc.Pages, doc.Story, page.Id, "th");
-            doc.UpdateStory(doc.Story with { Memories = [new(page.Id, PageTranslation.SourceStamp(page), reference.PrefixStamp, reference.OwnerStamp, "Page memory", [new("Robin", "โรบิน")])] });
+            doc.UpdateStory(doc.Story with { Memories = [new(page.Id, PageTranslation.DialogueStamp(page), reference.PrefixStamp, reference.OwnerStamp, "Page memory", [new("Robin", "โรบิน")])] });
             var saved = doc.CaptureSnapshot(); doc.MarkSaved(saved); doc.SelectText(text.Id);
             doc.BeginEdit(); doc.UpdateText(text with { Text = "First draft" }); var middle = doc.CaptureSnapshot(commitEdit: false);
             doc.UpdateText(text with { Text = "Latest draft" }); doc.EndEdit(); doc.Undo();
