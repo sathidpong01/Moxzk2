@@ -49,6 +49,6 @@ Use these terms when reasoning about ownership and stale results. See [App flow]
 - **Page export**: artwork plus patches and text, excluding selection handles and other editor overlays. Export and editable project saving are separate operations.
 - **Recovery checkpoint**: a periodic local copy of unsaved accepted document content, independent of the owner's saved project. It preserves the live typing/history session and never marks the document saved. Each window/document owns its copy; abandoned copies remain available after a crash until recovered or explicitly deleted. Unaccepted processing drafts and session UI/history are excluded.
 - **Recovered project**: validated checkpoint content opened in a new document lifetime with unsaved status. Saving requires an explicit destination; recovery does not replace the original project file or adopt the checkpoint as the owner's Save path.
-- **Guided workflow**: the workspace run that advances through the chosen stages and review policies using page-bound jobs. The older session continuation connecting separate Detect, OCR and Translate reviews is described in [the earlier workflow verification](docs/verification/guided-workflow.md).
+- **Guided workflow**: the workspace run that advances through the chosen stages and review policies using page-bound jobs.
 
 The [project format specification](docs/PROJECT_FORMAT.md) owns archive versions, limits and compatibility defaults. Viewport, selection and Undo history are session state.
