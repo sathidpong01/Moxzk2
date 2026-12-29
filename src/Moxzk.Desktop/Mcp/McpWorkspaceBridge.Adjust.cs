@@ -293,9 +293,19 @@ public sealed partial class McpWorkspaceBridge
                         return ($"ไม่พบข้อความ textId {spec.TextId} ในหน้านี้", null, null);
                     if (_plan is not null && (_window.AssistantPlan != _plan || !_plan.AllowsLetteringRepair(page, existing.Id)))
                         return (OutsidePlan, null, null);
+                    if (itemEl.TryGetProperty("expectedText", out var expected) &&
+                        (expected.ValueKind != JsonValueKind.String || expected.GetString() != existing.Text))
+                        return ("ข้อความเดิมเปลี่ยนแล้ว · อ่านหน้าใหม่ก่อนเกลา", null, null);
+                    if (spec.Text is not null)
+                    {
+                        var source = page.Regions.FirstOrDefault(r => r.TextId == existing.Id)?.Source ?? existing.Source;
+                        if (TranslationBasis.Changed(page, existing, source) ||
+                            _plan?.Mode == AssistantRunMode.Polish && string.IsNullOrWhiteSpace(existing.Text))
+                            return ("ข้ามกรอบที่ต้นฉบับเปลี่ยนหรือยังไม่มีคำแปล", null, null);
+                    }
                     if (!TryApplySpecToText(page, existing, spec, out var candidate, out var autoShrink, out var applyError))
                         return (applyError, null, null);
-                    pending.Add((existing, candidate, autoShrink));
+                    pending.Add((existing, candidate, autoShrink && page.Evidence.Fit.GetValueOrDefault(existing.Id)?.Manual != true));
                 }
 
                 long totalChars = 0;

@@ -10,6 +10,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         "- สถานะกรอบ: ใช้ workCounts และ work/frameWork ตาม regionId/textId ทำ *State=Pending ในสิทธิ์ ข้าม Done/Skipped รอ Waiting แจ้ง Review · " +
         "sourceChanged=true คงคำแปลแล้วแจ้งเจ้าของ · manualOverride=true รักษารูปแบบ · คง angle (รวม 0) ไม่ใช้ suggestedAngle เอง · cleanIssue ให้แจ้ง/เทียบภาพ ไม่ Clean ซ้ำ";
 
+    private const string DialogueStyle = "อ่านข้ามกรอบ เลี่ยงสำนวนนิยายแปลตรงตัว วัยรุ่นยุคนี้ใช้ภาษาพูดและศัพท์ตามเทรนด์ตาม thaiGuidance ไม่ซ้ำคำหรือผิดธีม";
     private const string TranslationScope = "- แปลเฉพาะ translate=true ที่ translateState=Pending";
 
     private void AppendPages(StringBuilder sb, IReadOnlyList<Guid> pageIds, string action)
@@ -66,7 +67,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
             sb.AppendLine($"{stepNum++}. ตรวจกรอบว่างหรือข้อความอ่านผิดด้วย `get_visual_context` แล้วแก้ต้นฉบับด้วย `update_source_text` โดยไม่ปรับหรือลบกรอบ");
         else
             sb.AppendLine($"{stepNum++}. ดูภาพ `get_visual_context(pageId, maxWidth={McpWorkspaceBridge.DefaultFullPageVisualMaxWidth})` เฉพาะเมื่อต้องเช็กฉากหรือผู้พูด");
-        sb.AppendLine($"{stepNum++}. แปลไทยให้กระชับเป็นธรรมชาติตามพื้นที่กรอบ อ่านประโยคต่อกันข้ามกรอบ รักษามุกและจังหวะ ส่ง `apply_pages_translation` พร้อม `sourceStamp`, `packetStamp`, `memory` (เมื่อเปิด) และ `storyBible` (characters, settingAndArcs, glossary ≤4,000 ตัวอักษร ไม่ทับบันทึกเจ้าของ)");
+        sb.AppendLine($"{stepNum++}. แปลไทยพอดีกรอบ รักษามุกและจังหวะ {DialogueStyle} ส่ง apply_pages_translation พร้อม sourceStamp, packetStamp, memory (เมื่อเปิด) และ storyBible (characters, settingAndArcs, glossary ≤4,000 ตัวอักษร ไม่ทับบันทึกเจ้าของ)");
         if (recipe.Translate == StepPolicy.Review)
             sb.AppendLine($"{stepNum++}. เตรียมกรอบและอ่านให้ครบทุกหน้าก่อนส่งร่างแปล ส่งครบทุกกรอบที่รอแปลต่อหน้าในครั้งเดียว เมื่อ `pendingReview` เป็นจริงให้รอผู้ใช้ยืนยันบน Canvas");
         else
@@ -77,7 +78,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
                 sb.AppendLine($"   - เรียก `run_local_step` step `fit` เฉพาะหน้าที่ไม่ได้เข้าคิวและยังค้างขั้นนี้");
             sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–{McpProtocol.BatchPages} หน้า ใช้ `get_pages_visual_context` (`includeOverlay` เมื่อจำเป็น) ตรวจทุก `dialogueReviewRequired` ปัญหาที่ยืนยันแล้ว (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak`, ความคมชัดต่ำบน `complexBackground`) แก้ด้วย `adjust_lettering` 1 รอบต่อหน้าเฉพาะกรอบรอบนี้ แล้ว review ซ้ำเฉพาะหน้าที่แก้");
             if (recipe.Translate == StepPolicy.Automatic && pageIds.Count > 0)
-                sb.AppendLine($"   - หลังตรวจแต่ละชุด ถ้ายังมีหน้าที่ยังไม่ได้ทำ ให้เริ่มชุดถัดไปทันทีตั้งแต่ข้อ 1 แม้มีจุด QA ให้เก็บไว้ ห้ามหยุดเพื่อสรุปรายชุด เคารพคำสั่งหยุดและ `pendingReview` ก่อนจบตรวจยอดกับ `get_project_overview` ให้ครบ {pageIds.Count} หน้า แยกสำเร็จ ไม่มีบทพูด ติดขัด และยังไม่ได้ทำ");
+                sb.AppendLine($"   - ถ้ามีหน้าค้าง ให้เริ่มชุดถัดไปทันทีจากข้อ 1 เก็บ QA ไว้สรุปท้ายงาน เคารพคำสั่งหยุดและ pendingReview ตรวจ get_project_overview ให้ครบ {pageIds.Count} หน้า แยกสำเร็จ ไม่มีบทพูด ติดขัด และยังไม่ได้ทำ");
             sb.AppendLine("   - จบขอบเขตแล้วรายงานปัญหาที่เหลือ แยกยืนยันแล้ว false positive และยังไม่ตรวจ ชี้จุดแรกด้วย `focus_canvas_target`");
         }
         sb.Append($"{stepNum}. ห้ามลบหน้าหรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
@@ -134,7 +135,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         sb.AppendLine($"{stepNum++}. เรียก `get_pages_translation_packet` ด้วย `pageIds` เฉพาะหน้าที่รอแปลของชุดนี้ (เพดาน ~{McpProtocol.BatchMaxFrames} กรอบ · หาก `batchTruncated=true` ให้ดึง `deferredPageIds` ต่อ) ระบบจะแนบ `thaiGuidance`, `storyBible` และ `neighboringDialogue` (2 หน้าก่อนหน้า) เสมอแม้ส่ง `compact: true`");
         if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
             sb.AppendLine($"{stepNum++}. ตรวจ `visualReview` ด้วย `get_pages_visual_context` / `get_visual_context` และดูภาพเต็มทุกหน้าเพื่อหาบทพูดตกหล่นหรือคอลัมน์แนวตั้งที่อาจหายไป แก้กรอบ/OCR ด้วย `apply_visual_review` (รวม `regionId=new` พร้อม bounds พิกเซลต้นฉบับสำหรับบทพูดที่เห็นชัดว่าตกหล่น, `mergeRegions`, `preserveArtwork`, `deleteRegion`) หรือ `update_source_text` ก่อนแปล");
-        sb.AppendLine($"{stepNum++}. แปลไทยเป็นธรรมชาติเฉพาะกรอบที่รอแปลในชุด แล้วส่ง `apply_pages_translation` พร้อม `sourceStamp`, `packetStamp`, `memory` และ **`storyBible`** ที่อัปเดตตัวละคร (`characters`), ฉากและโครงเรื่องย่อ (`settingAndArcs`), และศัพท์ใหม่ (`glossary`) รวม ≤4,000 ตัวอักษร เพื่อให้หน้าต่างชุดถัดไปรับบริบทต่อได้ครบถ้วน");
+        sb.AppendLine($"{stepNum++}. แปลไทยเฉพาะกรอบที่รอแปลในชุด {DialogueStyle} แล้วส่ง `apply_pages_translation` พร้อม `sourceStamp`, `packetStamp`, `memory` และ **`storyBible`** ที่อัปเดตตัวละครและน้ำเสียง (`characters`), ฉากและโครงเรื่องย่อ (`settingAndArcs`), และศัพท์ใหม่ (`glossary`) รวม ≤4,000 ตัวอักษร เพื่อให้หน้าต่างชุดถัดไปรับบริบทต่อได้ครบถ้วน");
         if (recipe.Translate == StepPolicy.Review)
             sb.AppendLine($"{stepNum++}. เมื่อ `pendingReview=true` ให้หยุดรอผู้ใช้ตรวจบน Canvas");
         else
@@ -152,13 +153,13 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
 
         AppendPages(sb, pageIds, "ตรวจ");
         sb.AppendLine(FrameGuidance);
-        sb.AppendLine();
-        sb.AppendLine("ขั้นตอน:");
-        sb.AppendLine("1. เรียก `get_project_overview` และ `get_story_context` เพื่ออ่านข้อมูลอย่างเดียว ห้ามเรียก `update_story_context`, `run_local_step`, `apply_visual_review` หรือ `apply_pages_translation`");
+        sb.AppendLine(DialogueStyle);
+        sb.AppendLine("1. อ่าน get_project_overview และ get_story_context แล้วใช้ get_pages_translation_packet ตามลำดับจนครบทุกหน้าในขอบเขต รวม deferredPageIds แม้ไม่มีงาน Pending อ่าน existingTranslation ทุกกรอบรวม additionalLettering เทียบต้นฉบับและบทข้างเคียง แม้ translate=false หรือไม่มีปัญหาจัดหน้า");
+        sb.AppendLine("เกลาประโยคที่แข็ง ติดสำนวนนิยายแปลตรงตัว (เช่น สรรพนาม ฉัน/นาย/เธอ ที่เกร็ง คำเชื่อมภาษาเขียน หรือหางเสียง สินะ/ซะแล้วสิ/ล่ะ) หรือผิดเสียงตัวละคร ให้เป็นภาษาพูดที่ลื่นและทันสมัยตามยุคของเรื่อง คงประโยคที่เข้าปากดีอยู่แล้ว ชื่อ ศัพท์เฉพาะ ความหมาย ระดับความสุภาพและคำสั่งเจ้าของ ข้ามและรายงาน sourceChanged=true หรือกรอบที่ตีความไม่มั่นใจ ห้ามแปลช่องว่าง แก้ต้นฉบับ เปลี่ยนบริบท ใช้ replaceExisting หรือเรียก run_local_step, apply_visual_review, apply_page_translation, apply_pages_translation, update_story_context");
         sb.AppendLine($"2. เรียก `review_rendered_pages` ทีละ 1–{McpProtocol.BatchPages} หน้า และใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) เพื่อตรวจจุดที่ชน ล้น ตัวอักษรเล็ก ตัดบรรทัดไม่สวย ความคมชัดต่ำบน `complexBackground` หรือจัดวางไม่สมดุล");
-        sb.AppendLine("3. เรียก `adjust_lettering` (แก้ได้สูงสุด 1 รอบต่อหน้าเฉพาะหน้าที่พบปัญหา) เพื่อขยับกรอบ (`dx`/`dy`), ปรับขนาด (`width`/`height`/`fontSize`), เพิ่มหรือปรับขอบขาว (`outlineWidth`/`outlineColor`) หรือเกลาคำแปลไทยให้กระชับพอดี โดยคงความหมายและชื่อเฉพาะเดิม");
+        sb.AppendLine("3. รวมคำที่เกลาและจุดจัดหน้าที่พบจริงใน adjust_lettering ครั้งเดียวต่อหน้า เฉพาะกรอบที่ต้องแก้ (สูงสุด 32 กรอบ รายงานส่วนเกิน) ใช้ work.textId ส่ง expectedText ตรงกับ existingTranslation และ text ที่เกลาแล้ว คง angle และรูปแบบ manualOverride ไม่ขยับหรือเปลี่ยนขนาดเองเมื่อแก้แค่คำ");
         sb.AppendLine("4. เรียก `review_rendered_pages` ซ้ำเฉพาะหน้าที่แก้เพื่อยืนยันผลลัพธ์");
-        sb.AppendLine("5. สรุปสิ่งที่แก้แล้วและจุดที่ยังเหลือโดยแยกปัญหาภาพที่ยืนยันแล้วออกจาก false positive / จุดที่ยังไม่ตรวจ แล้วชี้จุดแรกที่ยังเหลือด้วย `focus_canvas_target`");
+        sb.AppendLine("5. สรุปหน้าที่อ่านแล้ว จำนวนกรอบที่แก้สำเร็จ ตัวอย่างก่อนและหลัง จุดที่ข้ามหรือยังไม่ได้ตรวจ แยกปัญหาภาพที่ยืนยันแล้วออกจาก false positive แล้วชี้จุดแรกที่ยังเหลือด้วย `focus_canvas_target`");
         sb.Append("6. ห้ามลบหน้าหรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }

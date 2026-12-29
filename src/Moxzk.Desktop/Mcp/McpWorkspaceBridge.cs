@@ -222,6 +222,19 @@ public sealed partial class McpWorkspaceBridge
         ocrNote = f.OcrNote
     };
 
+    // Keep source-less lettering available for proofreading without changing f1..fN.
+    private static object[]? AdditionalLettering(PageDocument page, List<PacketFrameEntry> frames, Dictionary<Guid, FrameStatus> work)
+    {
+        var included = frames.Select(f => f.Id).ToHashSet();
+        var texts = page.Texts.ToDictionary(t => t.Id);
+        var extra = new List<object>();
+        foreach (var (id, status) in work)
+            if (!included.Contains(id) && status.TextId is { } textId && texts.TryGetValue(textId, out var text) &&
+                !string.IsNullOrWhiteSpace(text.Text))
+                extra.Add(new { work = status, existingTranslation = text.Text, translate = false, text.X, text.Y });
+        return extra.Count == 0 ? null : extra.ToArray();
+    }
+
     private static object SerializeOwner(TranslationReference reference) => new
     {
         notes = reference.Owner.Notes,
@@ -291,6 +304,7 @@ public sealed partial class McpWorkspaceBridge
                 },
                 visualReview = VisualReview(page),
                 reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
+                additionalLettering = AdditionalLettering(page, orderedFrames, work),
                 frames = orderedFrames.Select(f => SerializePacketFrame(f, f.Id, compact, work[f.Id])).ToArray()
             };
         }, token).ConfigureAwait(false);
@@ -373,6 +387,7 @@ public sealed partial class McpWorkspaceBridge
                     readableMinFontSize = Math.Round(ReadableMinimumFontSize(page.PixelWidth), 1),
                     visualReview = VisualReview(page),
                     reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
+                    additionalLettering = AdditionalLettering(page, orderedFrames, work),
                     frames = orderedFrames.Select((f, idx) => SerializePacketFrame(f, $"f{idx + 1}", true, work[f.Id])).ToArray()
                 });
             }

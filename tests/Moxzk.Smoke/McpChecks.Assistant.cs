@@ -737,7 +737,8 @@ internal static partial class McpChecks
             var polishText = new TextObject(Guid.NewGuid(), 60, 80, 220, 140, Text: "ข้อความเดิม");
             polishRegion = polishRegion with { TextId = polishText.Id };
             var untranslatedPage = CreateFixturePage("polish-empty.png");
-            var polishPage = CreateFixturePage("polish-existing.png", polishRegion) with { Texts = [polishText] };
+            var standalone = new TextObject(Guid.NewGuid(), 60, 240, 180, 80, Text: "ข้อความวางเอง");
+            var polishPage = CreateFixturePage("polish-existing.png", polishRegion) with { Texts = [polishText, standalone] };
             var polishMenuBtn = window.FindControl<Button>("GuidedSingleStep")!;
             var polishMenu = (MenuFlyout)polishMenuBtn.Flyout!;
             var polishItem = polishMenu.Items.OfType<MenuItem>().Single(i => i.Name == "GuidedSingleAssistantPolish");
@@ -771,8 +772,11 @@ internal static partial class McpChecks
                 "Polish run plan should target only translated pages in scope");
             Expect(capturedPolishPrompt is not null &&
                    capturedPolishPrompt.Contains("review_rendered_pages", StringComparison.Ordinal) &&
-                   capturedPolishPrompt.Contains("adjust_lettering", StringComparison.Ordinal),
-                "Polish prompt must instruct review_rendered_pages and adjust_lettering");
+                   capturedPolishPrompt.Contains("get_pages_translation_packet", StringComparison.Ordinal) &&
+                   capturedPolishPrompt.Contains("existingTranslation", StringComparison.Ordinal) &&
+                   capturedPolishPrompt.Contains("adjust_lettering", StringComparison.Ordinal) &&
+                   capturedPolishPrompt.Contains("นิยายแปล", StringComparison.Ordinal),
+                "Polish prompt must instruct review_rendered_pages, adjust_lettering, and smoothing literal novelese");
             Expect(Equals(primary.Content, "ผู้ช่วยเปิดอยู่") && guidedStatus.Text == "รอผู้ช่วยเชื่อมต่อ…",
                 $"Polish active UI state mismatch: primary='{primary.Content}', status='{guidedStatus.Text}'");
 
@@ -797,10 +801,29 @@ internal static partial class McpChecks
                 new { documentId = pDocId, pageIds = new[] { polishPage.Id } }, polishRunId).Ok;
             Expect(window.HasPendingAssistantWork(polishPlan), "Connecting is not a review");
             Expect(ReviewPolish() && !window.HasPendingAssistantWork(polishPlan), "Rendered page progress");
+            var polishPacket = Send(McpActions.GetPagesTranslationPacket,
+                new { documentId = pDocId, pageIds = new[] { polishPage.Id }, compact = true }, polishRunId);
+            var packetData = JsonNode.Parse(polishPacket.Content![0].Text!)!;
+            var line = packetData["pages"]![0]!["frames"]![0]!;
+            var extra = packetData["pages"]![0]!["additionalLettering"]![0]!;
+            Expect(extra["existingTranslation"]!.ToString() == standalone.Text &&
+                   extra["work"]!["textId"]!.ToString() == standalone.Id.ToString(), "Read standalone lettering without OCR");
+            var thaiGuidance = packetData["thaiGuidance"]!.ToString();
+            Expect(thaiGuidance.Contains("contemporary spoken Thai", StringComparison.Ordinal) &&
+                   thaiGuidance.Contains("เอาดีๆ", StringComparison.Ordinal) &&
+                   !thaiGuidance.Contains("Use slang sparingly", StringComparison.Ordinal) &&
+                   line["existingTranslation"]!.ToString() == polishText.Text &&
+                   line["work"]!["textId"]!.ToString() == polishText.Id.ToString(), "Read completed dialogue for polishing");
+            var staleWording = Send(McpActions.AdjustLettering, new
+            {
+                documentId = pDocId,
+                pages = new[] { new { pageId = polishPage.Id, items = new[] { new { textId = polishText.Id, expectedText = "ไม่ตรง", text = "หวัดดี" } } } }
+            }, polishRunId);
+            Expect(!RepairApplied(staleWording), "Reject stale wording without consuming the repair pass");
             var polishApply = Send(McpActions.AdjustLettering, new
             {
                 documentId = pDocId,
-                pages = new[] { new { pageId = polishPage.Id, items = new[] { new { textId = polishText.Id, dx = 6, outlineWidth = 3 } } } }
+                pages = new[] { new { pageId = polishPage.Id, items = new[] { new { textId = polishText.Id, expectedText = polishText.Text, text = "หวัดดี", dx = 6, outlineWidth = 3 } } } }
             }, polishRunId);
             Expect(RepairApplied(polishApply), "Polish adjust_lettering on existing TextObject succeeds: " + polishApply.Content![0].Text);
             var polishSecond = Send(McpActions.AdjustLettering, new
@@ -809,7 +832,7 @@ internal static partial class McpChecks
                 pages = new[] { new { pageId = polishPage.Id, items = new[] { new { textId = polishText.Id, dx = 2 } } } }
             }, polishRunId);
             Expect(!RepairApplied(polishSecond), "Polish second adjust_lettering on same page must be blocked");
-            Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single().OutlineWidth == 3,
+            Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single(t => t.Id == polishText.Id) is { OutlineWidth: 3, Text: "หวัดดี" },
                 "Polish adjustment updated outlineWidth");
             Expect(window.Document.CaptureEditHistory().NewestFirst[0].Action is { Kind: EditKind.AssistantLettering, Count: 1 },
                 "History must identify assistant changes");
@@ -818,7 +841,7 @@ internal static partial class McpChecks
             Expect(ReviewPolish() && !window.HasPendingAssistantWork(polishPlan), "Review updated lettering");
             window.Document.Undo();
             Expect(window.HasPendingAssistantWork(polishPlan), "Undo invalidates rendered result");
-            Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single().OutlineWidth == 0,
+            Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.SequenceEqual(polishPage.Texts),
                 "Polish adjustment Undo restored original TextObject");
 
             File.WriteAllText(polishStatePath, "done");

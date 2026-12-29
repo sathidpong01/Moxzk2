@@ -224,7 +224,8 @@ internal static class McpToolCatalog
                     {
                         ["textId"] = Prop("string", "Target TextObject GUID (required if regionId is omitted)."),
                         ["regionId"] = Prop("string", "Source region GUID linked to the target TextObject (required if textId is omitted)."),
-                        ["text"] = Prop("string", "Optional updated Thai lettering text."),
+                        ["expectedText"] = Prop("string", "For proofreading, copy existingTranslation exactly from frames or additionalLettering in get_pages_translation_packet. A mismatch rejects this page."),
+                        ["text"] = Prop("string", "Revised Thai wording. Smooth stiff literal novelese into natural spoken Thai matching character voice and era. On explicit proofreading requests read all existing dialogue, including Done frames, even when layout fits. Send only changed lines using work.textId and expectedText."),
                         ["dx"] = Prop("number", "Optional horizontal pixel nudge (cannot combine with x)."),
                         ["dy"] = Prop("number", "Optional vertical pixel nudge (cannot combine with y)."),
                         ["x"] = Prop("number", "Optional absolute left X in page pixels (cannot combine with dx)."),
@@ -292,12 +293,13 @@ internal static class McpToolCatalog
 
             ## Thai Lettering Guidelines
             - Infer vocal delivery from dialogue and scene context while translating. Anger can be quiet. For distinctive speech or thoughts send delivery, intensity (1–5), confidence (low, medium, high) and optional emotion on each translation. Omit if unclear. Do not use punctuation alone, add labels to text or specify font sizes.
-            - Write dialogue that sounds like real people speaking in the scene, using natural Thai word order and rhythm.
-            - Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
-            - Choose pronouns, forms of address, and particles from the speaker, listener, and their established relationship. Omit pronouns when the meaning remains clear.
+            - Write dialogue that sounds like real spoken Thai in the scene, never stiff literal novel translation (avoid ทว่า, เหตุใด, อย่างนั้นเหรอ, ให้ตายสิ, บ้าจริง, ชะมัด, สินะ, ซะแล้วสิ, หรอกนะ).
+            - Keep questions, reactions, teasing, and unfinished thoughts in natural Thai rhythm. Distinguish speech, inner thoughts, and narration.
+            - Drop pronouns when clear instead of mechanically mapping ฉัน, นาย, or เธอ. Choose pronouns, forms of address, and particles from the speaker, listener, and their actual relationship.
             - Use ครับ or ค่ะ only when the scene supports that degree of politeness. Keep casual speech casual and preserve deliberate formality.
+            - For young people in modern settings, default to contemporary spoken Thai and current trend phrasing when it fits the beat, even without literal slang in the source. Use natural particles (อะ, ดิ, ปะ, เนอะ, เหอะ, มั้ง, ละ) and fitting everyday or trendy expressions (เอาดีๆ, จริงดิ, ทรงนี้, โคตร..., สุดจัด, เก็ตละ, ชิลๆ, นอยด์, เฟล, ช็อตฟีล, ปั่น, ตึงจัด, จึ้ง, ขิง, เบียว). Vary phrasing across adjacent balloons and keep period settings, heavy serious drama, and deliberately formal speakers free of anachronistic internet slang.
             - Follow the owner's notes and glossary strictly; they override automatic memory. Verbatim earlier source dialogue is stronger evidence than generated notes or prior translations.
-            - Do not invent relationships, add unsupported slang or profanity, or change who did what. Translate idioms by meaning and preserve the source's uncertainty and details.
+            - Do not invent relationships, increase profanity beyond the character, or change who did what. Translate idioms by meaning and preserve the source's uncertainty and details.
             - For `outsideBalloon` IDs only, include optional `kind`: `sound_effect` (sound/impact), `aside` (detached spoken aside), or `background_text` (signage/scenery lettering). Omit `kind` when uncertain or for story captions. Keep effects and asides concise for the artwork space.
             - Each translated `text` must contain only the lettering to place in the frame — never paste notes, explanations, or memory into translations.
             """;
