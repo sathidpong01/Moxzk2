@@ -10,7 +10,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         "- สถานะกรอบ: ใช้ workCounts และ work/frameWork ตาม regionId/textId ทำ *State=Pending ในสิทธิ์ ข้าม Done/Skipped รอ Waiting แจ้ง Review · " +
         "sourceChanged=true คงคำแปลแล้วแจ้งเจ้าของ · manualOverride=true รักษารูปแบบ · คง angle (รวม 0) ไม่ใช้ suggestedAngle เอง · cleanIssue ให้แจ้ง/เทียบภาพ ไม่ Clean ซ้ำ";
 
-    private const string DialogueStyle = "อ่านข้ามกรอบ เลี่ยงสำนวนนิยายแปลตรงตัว วัยรุ่นยุคนี้ใช้ภาษาพูดและศัพท์ตามเทรนด์ตาม thaiGuidance ไม่ซ้ำคำหรือผิดธีม";
+    private const string DialogueStyle = "อ่านข้ามกรอบ ยึด notes/glossary ก่อน ใช้สกิล `my-translation-style` หากมี ภาษาพูดกระชับ ลดหางเสียง เลี่ยงนิยายแปลตรงตัว";
     private const string TranslationScope = "- แปลเฉพาะ translate=true ที่ translateState=Pending";
 
     private void AppendPages(StringBuilder sb, IReadOnlyList<Guid> pageIds, string action)
@@ -155,7 +155,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         sb.AppendLine(FrameGuidance);
         sb.AppendLine(DialogueStyle);
         sb.AppendLine("1. อ่าน get_project_overview และ get_story_context แล้วใช้ get_pages_translation_packet ตามลำดับจนครบทุกหน้าในขอบเขต รวม deferredPageIds แม้ไม่มีงาน Pending อ่าน existingTranslation ทุกกรอบรวม additionalLettering เทียบต้นฉบับและบทข้างเคียง แม้ translate=false หรือไม่มีปัญหาจัดหน้า");
-        sb.AppendLine("เกลาประโยคที่แข็ง ติดสำนวนนิยายแปลตรงตัว (เช่น สรรพนาม ฉัน/นาย/เธอ ที่เกร็ง คำเชื่อมภาษาเขียน หรือหางเสียง สินะ/ซะแล้วสิ/ล่ะ) หรือผิดเสียงตัวละคร ให้เป็นภาษาพูดที่ลื่นและทันสมัยตามยุคของเรื่อง คงประโยคที่เข้าปากดีอยู่แล้ว ชื่อ ศัพท์เฉพาะ ความหมาย ระดับความสุภาพและคำสั่งเจ้าของ ข้ามและรายงาน sourceChanged=true หรือกรอบที่ตีความไม่มั่นใจ ห้ามแปลช่องว่าง แก้ต้นฉบับ เปลี่ยนบริบท ใช้ replaceExisting หรือเรียก run_local_step, apply_visual_review, apply_page_translation, apply_pages_translation, update_story_context");
+        sb.AppendLine("หากในเครื่องมีสกิล `my-translation-style` ให้ใช้เกณฑ์ลดหางเสียงซ้อน/เกินจำเป็นและปรับคำกึ่งทางการเป็นภาษาพูดธรรมชาติ เกลาเฉพาะประโยคที่แข็ง ติดสำนวนนิยายแปลตรงตัว หรือผิดเสียงตัวละคร คงประโยคที่เข้าปากดีอยู่แล้ว ชื่อ ศัพท์เฉพาะ ความหมาย ระดับความสุภาพและคำสั่งเจ้าของ ข้ามและรายงาน sourceChanged=true หรือกรอบที่ตีความไม่มั่นใจ ห้ามแปลช่องว่าง แก้ต้นฉบับ เปลี่ยนบริบท ใช้ replaceExisting หรือเรียก run_local_step, apply_visual_review, apply_page_translation, apply_pages_translation, update_story_context");
         sb.AppendLine($"2. เรียก `review_rendered_pages` ทีละ 1–{McpProtocol.BatchPages} หน้า และใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) เพื่อตรวจจุดที่ชน ล้น ตัวอักษรเล็ก ตัดบรรทัดไม่สวย ความคมชัดต่ำบน `complexBackground` หรือจัดวางไม่สมดุล");
         sb.AppendLine("3. รวมคำที่เกลาและจุดจัดหน้าที่พบจริงใน adjust_lettering ครั้งเดียวต่อหน้า เฉพาะกรอบที่ต้องแก้ (สูงสุด 32 กรอบ รายงานส่วนเกิน) ใช้ work.textId ส่ง expectedText ตรงกับ existingTranslation และ text ที่เกลาแล้ว คง angle และรูปแบบ manualOverride ไม่ขยับหรือเปลี่ยนขนาดเองเมื่อแก้แค่คำ");
         sb.AppendLine("4. เรียก `review_rendered_pages` ซ้ำเฉพาะหน้าที่แก้เพื่อยืนยันผลลัพธ์");

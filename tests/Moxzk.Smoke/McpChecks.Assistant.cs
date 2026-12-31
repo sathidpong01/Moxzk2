@@ -827,7 +827,9 @@ internal static partial class McpChecks
                    extra["work"]!["textId"]!.ToString() == standalone.Id.ToString(), "Read standalone lettering without OCR");
             var thaiGuidance = packetData["thaiGuidance"]!.ToString();
             Expect(thaiGuidance.Contains("contemporary spoken Thai", StringComparison.Ordinal) &&
-                   thaiGuidance.Contains("เอาดีๆ", StringComparison.Ordinal) &&
+                   thaiGuidance.Contains("my-translation-style", StringComparison.Ordinal) &&
+                   !thaiGuidance.Contains("เอาดีๆ", StringComparison.Ordinal) &&
+                   !thaiGuidance.Contains("จึ้ง", StringComparison.Ordinal) &&
                    !thaiGuidance.Contains("Use slang sparingly", StringComparison.Ordinal) &&
                    line["existingTranslation"]!.ToString() == polishText.Text &&
                    line["work"]!["textId"]!.ToString() == polishText.Id.ToString(), "Read completed dialogue for polishing");
@@ -883,6 +885,50 @@ internal static partial class McpChecks
             Dispatcher.UIThread.RunJobs();
             Expect(ToastChecks.Host(window).History[0].Title == "ปิดผู้ช่วยก่อนจบรอบ", "Closed assistant must not claim completion");
             if (File.Exists(polishStatePath)) File.Delete(polishStatePath);
+
+            // Live external style guide loader for Google API backup path.
+            var styleTmpDir = Path.Combine(Path.GetTempPath(), $"moxzk-style-test-{Guid.NewGuid():N}");
+            try
+            {
+                Directory.CreateDirectory(styleTmpDir);
+                var missingGuidePath = Path.Combine(styleTmpDir, "missing.md");
+                var fallbackInstruction = PageTranslation.ResolveGoogleThaiInstruction(missingGuidePath);
+                Expect(fallbackInstruction == PageTranslation.ThaiLetteringInstruction &&
+                       !fallbackInstruction.Contains("จึ้ง", StringComparison.Ordinal),
+                    "Missing style guide must fall back to clean baseline instruction");
+
+                var tempGuidePath = Path.Combine(styleTmpDir, "COMPACT_STYLE_GUIDE.md");
+                File.WriteAllText(tempGuidePath, "CustomRule: ลดหางเสียง\nLine2", Encoding.UTF8);
+                var loadedV1 = PageTranslation.ResolveGoogleThaiInstruction(tempGuidePath);
+                Expect(loadedV1.Contains("CustomRule: ลดหางเสียง", StringComparison.Ordinal) &&
+                       loadedV1.StartsWith(PageTranslation.ThaiLetteringInstruction, StringComparison.Ordinal),
+                    "Existing style guide must append to Google Thai instruction");
+
+                File.WriteAllText(tempGuidePath, "CustomRuleV2: ภาษาพูดล้วน", Encoding.UTF8);
+                File.SetLastWriteTimeUtc(tempGuidePath, DateTime.UtcNow.AddSeconds(5));
+                var loadedV2 = PageTranslation.ResolveGoogleThaiInstruction(tempGuidePath);
+                Expect(loadedV2.Contains("CustomRuleV2: ภาษาพูดล้วน", StringComparison.Ordinal) &&
+                       !loadedV2.Contains("CustomRule: ลดหางเสียง", StringComparison.Ordinal),
+                    "Updated style guide must reload without rebuilding");
+
+                var oversizedGuide = string.Join("\n", Enumerable.Repeat("กฎภาษาพูดธรรมชาติสำหรับทดสอบการตัดบรรทัดให้พอดีเพดาน", 700));
+                Expect(oversizedGuide.Length > PageTranslation.MaxExternalStyleGuideCharacters, "Oversized guide fixture");
+                File.WriteAllText(tempGuidePath, oversizedGuide, Encoding.UTF8);
+                File.SetLastWriteTimeUtc(tempGuidePath, DateTime.UtcNow.AddSeconds(10));
+                var loadedCapped = PageTranslation.ResolveGoogleThaiInstruction(tempGuidePath);
+                var marker = "Personal translation style guide (COMPACT_STYLE_GUIDE.md — apply over generic defaults while project owner notes/glossary retain highest priority):\n";
+                var markerIdx = loadedCapped.IndexOf(marker, StringComparison.Ordinal);
+                var externalPart = markerIdx >= 0 ? loadedCapped[(markerIdx + marker.Length)..] : "";
+                Expect(markerIdx >= 0 &&
+                       externalPart.Length > 0 &&
+                       externalPart.Length <= PageTranslation.MaxExternalStyleGuideCharacters,
+                    $"Oversized style guide must truncate cleanly at line boundary (got {externalPart.Length})");
+            }
+            finally
+            {
+                try { if (Directory.Exists(styleTmpDir)) Directory.Delete(styleTmpDir, recursive: true); }
+                catch (IOException) { }
+            }
 
             Console.WriteLine($"PASS: {checks} assistant boundary checks.");
         }

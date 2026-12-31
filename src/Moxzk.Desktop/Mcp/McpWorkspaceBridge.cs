@@ -27,7 +27,7 @@ public sealed partial class McpWorkspaceBridge
 
     private const string EditingGuardMessage = "ผู้ใช้กำลังแก้ไขหน้านี้อยู่ กรุณารอสักครู่แล้วลองใหม่";
 
-    private const string ThaiLetteringInstruction = PageTranslation.ThaiLetteringInstruction + "\n" + SpeechCue.Instruction;
+    private const string ThaiLetteringInstruction = PageTranslation.McpThaiGuidanceInstruction + "\n" + SpeechCue.Instruction;
 
     private readonly MainWindow _window;
 

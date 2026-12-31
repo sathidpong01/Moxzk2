@@ -371,8 +371,9 @@ internal static class TranslationChecks
         {
             var instruction = body.RootElement.GetProperty("system_instruction").GetString()!;
             Check(instruction.Contains("For Thai lettering", StringComparison.Ordinal) &&
-                instruction.Contains("Keep questions, reactions, teasing, and unfinished thoughts", StringComparison.Ordinal) &&
-                instruction.Contains("Use ครับ or ค่ะ only when the scene supports", StringComparison.Ordinal),
+                instruction.Contains("natural contemporary spoken Thai", StringComparison.Ordinal) &&
+                instruction.Contains("Keep trailing particles minimal", StringComparison.Ordinal) &&
+                instruction.Contains("ครับ/ค่ะ", StringComparison.Ordinal),
                 "Thai lettering lost the conversational register guidance in the actual request.");
             Check(body.RootElement.GetProperty("stream").ValueKind == JsonValueKind.False &&
                 body.RootElement.GetProperty("store").ValueKind == JsonValueKind.False && body.RootElement.GetProperty("background").ValueKind == JsonValueKind.False &&

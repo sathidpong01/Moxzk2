@@ -54,10 +54,77 @@ public sealed record PreparedTranslation(TranslationTarget Target, string Text, 
 public static class PageTranslation
 {
     internal const string ThaiLetteringInstruction = """
-        For Thai lettering, write dialogue that sounds like real spoken Thai in the scene, never stiff literal novel translation (สำนวนนิยายแปลตรงตัว). Avoid literary connectors and endings such as ทว่า, เหตุใด, อย่างนั้นเหรอ, ให้ตายสิ, บ้าจริง, ชะมัด, สินะ, ซะแล้วสิ, and หรอกนะ. Keep questions, reactions, teasing, and unfinished thoughts natural in Thai rhythm. Distinguish speech, inner thoughts, and narration.
-        Drop pronouns when the speaker and listener are clear instead of mechanically mapping ฉัน, นาย, or เธอ. Choose casual forms of address from the actual relationship (such as เรา, แก, พี่, or rough friend pronouns only when the source is already rough). Use ครับ or ค่ะ only when the scene supports that politeness. Keep casual speech casual and preserve deliberate formality. Follow the owner's notes and glossary first. Do not invent relationships, increase vulgarity beyond the character, or change who did what. Translate idioms by meaning and keep the source's uncertainty and details.
-        Match each voice to age, personality, setting, and era. For young people in modern settings, default to contemporary spoken Thai and current trend phrasing when it fits the beat, even without literal slang in the source. Use natural spoken particles (อะ, ดิ, ปะ, เนอะ, เหอะ, มั้ง, ละ) and fitting everyday or trendy expressions (เอาดีๆ, จริงดิ, ทรงนี้, โคตร..., สุดจัด, เก็ตละ, ชิลๆ, นอยด์, เฟล, ช็อตฟีล, ปั่น, ตึงจัด, จึ้ง, ขิง, เบียว). Examples: อย่างนั้นเหรอ / ล้อเล่นใช่ไหม -> จริงดิ / เอาดีๆ / ปั่นปะเนี่ย; ทำไมนายถึงทำแบบนั้นล่ะ -> ทำไมทำงั้นอะ / เพื่อไรเนี่ย; ดูเหมือนว่าจะแย่แล้วสิ -> ทรงนี้ไม่รอดละ / เอาแล้วไง; เข้าใจแล้วล่ะ / ไม่เป็นไรหรอก -> เก็ตละ / ชิลๆ ช่างมันเหอะ; สุดยอดไปเลย -> โคตรตึง / สุดจัด / จึ้งมาก (polite junior: พี่เอาจริงเหรอครับ). Vary phrasing so trendy words do not repeat across adjacent balloons. Keep period/historical settings, heavy serious drama, and deliberately formal characters true to their tone without modern internet slang. Read consecutive lines aloud mentally and smooth stiff phrasing while keeping each speaker distinct.
+        For Thai lettering, write natural contemporary spoken Thai that fits the scene and balloon space, never stiff literal novel translation (สำนวนนิยายแปลตรงตัว). Avoid literary or bookish forms such as ทว่า, เหตุใด, กระนั้น, มิใช่, อย่างนั้นเหรอ, ซะแล้วสิ, กรุณา, กระผม, and ดิฉัน, and prefer crisp spoken phrasing (e.g. ...ไม่ได้ instead of ไม่สามารถ...ได้, เหมือนจะ instead of ดูเหมือนว่า, ถ้า instead of ถ้าหาก, แค่ instead of เพียงแค่). Keep trailing particles minimal: end routine statements cleanly without stacking particles (such as เลยนะ, เลยล่ะ, หรอกนะ, ซะด้วยสิ), keeping a single particle only when needed for questions, softening, teasing, or speaker politeness (ครับ/ค่ะ). Do not leave English commas inside Thai lines or spaces before ?.
+        Follow the project owner's notes and glossary first. Choose pronouns and forms of address from actual character relationships (such as ฉัน/นาย, ผม/คุณ or ผม/เธอ when polite or gentle, เรา in inner thoughts, and rough pronouns only when established by the character), omitting pronouns when clear from the artwork. Distinguish speech, inner thoughts, asides, and narration, keep period/historical or serious drama free of modern slang, and never invent plot facts or escalate vulgarity beyond the source.
         """;
+
+    internal const string McpThaiGuidanceInstruction = """
+        For Thai lettering, follow project owner notes and glossary first. Next, if the personal skill `my-translation-style` is available (`~/.gemini/config/skills/my-translation-style/COMPACT_STYLE_GUIDE.md` and `ALLOWED_VOCABULARY.md`), load it once per session and apply it as the primary Thai voice, particle-reduction, and spoken-Thai vocabulary authority. If that skill is not installed, write natural contemporary spoken Thai that fits the balloon, avoids stiff literal novelese (such as ทว่า, เหตุใด, กระนั้น, มิใช่, อย่างนั้นเหรอ, ซะแล้วสิ), trims redundant or stacked trailing particles, and matches pronouns and politeness (ครับ/ค่ะ) to each speaker's relationship and era without forcing unrequested slang.
+        """;
+
+    public const int MaxExternalStyleGuideCharacters = 24_000;
+    private static readonly Lock StyleGuideCacheLock = new();
+    private static (string FullPath, DateTime LastWriteUtc, long Length, string CombinedInstruction)? s_styleGuideCache;
+
+    internal static string DefaultPersonalStyleGuidePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".gemini", "config", "skills", "my-translation-style", "COMPACT_STYLE_GUIDE.md");
+
+    internal static string ResolveGoogleThaiInstruction(string? guidePathOverride = null)
+    {
+        var path = string.IsNullOrWhiteSpace(guidePathOverride) ? DefaultPersonalStyleGuidePath : guidePathOverride;
+        if (string.IsNullOrWhiteSpace(path)) return ThaiLetteringInstruction;
+
+        string fullPath;
+        try { fullPath = Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        { return ThaiLetteringInstruction; }
+
+        FileInfo info;
+        try
+        {
+            info = new FileInfo(fullPath);
+            if (!info.Exists || info.Length <= 0) return ThaiLetteringInstruction;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return ThaiLetteringInstruction; }
+
+        lock (StyleGuideCacheLock)
+        {
+            if (s_styleGuideCache is { } cached &&
+                string.Equals(cached.FullPath, fullPath, StringComparison.OrdinalIgnoreCase) &&
+                cached.LastWriteUtc == info.LastWriteTimeUtc &&
+                cached.Length == info.Length)
+            {
+                return cached.CombinedInstruction;
+            }
+        }
+
+        string text;
+        try { text = File.ReadAllText(fullPath, Encoding.UTF8); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return ThaiLetteringInstruction; }
+
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0) return ThaiLetteringInstruction;
+        if (trimmed.Length > MaxExternalStyleGuideCharacters)
+        {
+            var slice = trimmed[..MaxExternalStyleGuideCharacters];
+            var lastNewline = slice.LastIndexOf('\n');
+            trimmed = lastNewline > 0 ? slice[..lastNewline].TrimEnd() : slice;
+        }
+
+        var combined = ThaiLetteringInstruction +
+            "\n\nPersonal translation style guide (COMPACT_STYLE_GUIDE.md — apply over generic defaults while project owner notes/glossary retain highest priority):\n" +
+            trimmed;
+
+        lock (StyleGuideCacheLock)
+        {
+            s_styleGuideCache = (fullPath, info.LastWriteTimeUtc, info.Length, combined);
+        }
+
+        return combined;
+    }
 
     public const int ChunkFrames = 64, ChunkCharacters = 20_000, PageOutputCharacters = 200_000;
     public const int MemoryCharacters = 2000;
