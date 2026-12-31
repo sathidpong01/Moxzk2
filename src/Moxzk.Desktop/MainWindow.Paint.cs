@@ -121,6 +121,15 @@ public sealed partial class MainWindow
         Canvas.InvalidateVisual();
     }
 
+    private bool StepBrushSize(bool increase)
+    {
+        if (Canvas.PaintMode is not (PaintTool.Brush or PaintTool.Eraser or PaintTool.Restore or PaintTool.RestoreAll)) return false;
+        var size = (decimal)Canvas.PaintSize;
+        var step = Math.Max(1, Math.Round(size / 10));
+        PaintSizeInput.Value = Math.Clamp(size + (increase ? step : -step), 1, 512);
+        return true;
+    }
+
     private void PaintSettingsChanged(object? sender, NumericUpDownValueChangedEventArgs e) => UpdatePaintSettings();
 
     private void UpdatePaintSettings()

@@ -13,7 +13,7 @@ using SkiaSharp;
 
 namespace Moxzk.Desktop.Imaging;
 
-public enum ExportImageFormat { Png, Webp }
+public enum ExportImageFormat { Png, Webp, Jpeg }
 
 public static class PageExport
 {
@@ -38,11 +38,11 @@ public static class PageExport
         catch { result.Dispose(); throw; }
     }
 
-    public static async Task PngAsync(string path, PageDocument page, Bitmap artwork, CancellationToken cancellationToken = default)
+    public static async Task PngAsync(string path, PageDocument page, Bitmap artwork, CancellationToken cancellationToken = default, bool allowOverflow = false)
     {
         CheckExtension(path, ".png");
         cancellationToken.ThrowIfCancellationRequested();
-        using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, artwork));
+        using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, artwork, allowOverflow));
         await Task.Run(() => AtomicFile.WriteAsync(path, (stream, token) =>
         {
             token.ThrowIfCancellationRequested();
@@ -51,18 +51,35 @@ public static class PageExport
         }, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
-    public static async Task WebpAsync(string path, PageDocument page, Bitmap artwork, int quality = 92, CancellationToken cancellationToken = default)
+    public static Task WebpAsync(string path, PageDocument page, Bitmap artwork, int quality = 92,
+        CancellationToken cancellationToken = default, bool allowOverflow = false) =>
+        EncodedAsync(path, page, artwork, ExportImageFormat.Webp, quality, cancellationToken, allowOverflow);
+
+    public static Task JpegAsync(string path, PageDocument page, Bitmap artwork, int quality = 92,
+        CancellationToken cancellationToken = default, bool allowOverflow = false) =>
+        EncodedAsync(path, page, artwork, ExportImageFormat.Jpeg, quality, cancellationToken, allowOverflow);
+
+    private static string Extension(ExportImageFormat format) => format switch
     {
-        CheckExtension(path, ".webp");
+        ExportImageFormat.Png => ".png",
+        ExportImageFormat.Webp => ".webp",
+        ExportImageFormat.Jpeg => ".jpg",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    private static async Task EncodedAsync(string path, PageDocument page, Bitmap artwork, ExportImageFormat format,
+        int quality, CancellationToken cancellationToken, bool allowOverflow)
+    {
+        CheckExtension(path, Extension(format));
         cancellationToken.ThrowIfCancellationRequested();
         var (pixels, width, height, byteLength) = await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            using var bitmap = RenderForExport(page, artwork);
+            using var bitmap = RenderForExport(page, artwork, allowOverflow);
             return CopyPixelsRented(bitmap);
         });
         try
         {
-            var encoded = await Task.Run(() => EncodeRented(pixels, width, height, byteLength, ExportImageFormat.Webp, quality, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var encoded = await Task.Run(() => EncodeRented(pixels, width, height, byteLength, format, quality, cancellationToken), cancellationToken).ConfigureAwait(false);
             await AtomicFile.WriteAsync(path, (stream, token) => stream.WriteAsync(encoded, token).AsTask(), cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -71,12 +88,52 @@ public static class PageExport
         }
     }
 
+    public static Task FolderAsync(string folder, ImmutableArray<PageDocument> pages, ExportImageFormat format = ExportImageFormat.Png,
+        int quality = 92, CancellationToken cancellationToken = default, bool allowOverflow = false) => Task.Run(async () =>
+    {
+        var extension = Extension(format);
+        var paths = Enumerable.Range(1, pages.Length).Select(i => Path.Combine(folder, $"{i:D4}{extension}")).ToArray();
+        if (paths.Any(Path.Exists)) throw new ExportConflictException();
+
+        // Finish rendering the entire set before making any file visible. Never overwrite folder contents.
+        var staged = new List<string>();
+        try
+        {
+            for (var i = 0; i < pages.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var page = pages[i];
+                var temp = Path.Combine(folder, $".moxzk-{Guid.NewGuid():N}{extension}");
+                using var source = ImageImport.DecodeArtwork(page);
+                if (format == ExportImageFormat.Png)
+                    await PngAsync(temp, page, source, cancellationToken, allowOverflow).ConfigureAwait(false);
+                else
+                    await EncodedAsync(temp, page, source, format, quality, cancellationToken, allowOverflow).ConfigureAwait(false);
+                staged.Add(temp);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var i = 0; i < staged.Count; i++)
+                File.Move(staged[i], paths[i], overwrite: false);
+        }
+        finally
+        {
+            foreach (var path in staged)
+            {
+                try { File.Delete(path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }, cancellationToken);
+
+    internal sealed class ExportConflictException : IOException;
+
     public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap>? artwork = null,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<Guid, int>? pageNumbers = null,
-        ExportImageFormat format = ExportImageFormat.Png, int webpQuality = 92)
+        ExportImageFormat format = ExportImageFormat.Png, int webpQuality = 92, bool allowOverflow = false)
     {
         CheckExtension(path, ".zip");
-        var extension = format == ExportImageFormat.Webp ? ".webp" : ".png";
+        var extension = Extension(format);
         var invalid = Path.GetInvalidFileNameChars();
         var windowSize = Math.Clamp(Environment.ProcessorCount, 2, 4);
 
@@ -96,7 +153,7 @@ public static class PageExport
                         using var source = artwork is null ? ImageImport.DecodeArtwork(snapshot) : null;
                         var (pixels, width, height, byteLength) = await Dispatcher.UIThread.InvokeAsync(() =>
                         {
-                            using var rendered = RenderForExport(snapshot, source ?? artwork![snapshot.Id]);
+                            using var rendered = RenderForExport(snapshot, source ?? artwork![snapshot.Id], allowOverflow);
                             return CopyPixelsRented(rendered);
                         });
                         // Even on cancellation the delegate must run to return the rented buffer.
@@ -157,9 +214,12 @@ public static class PageExport
             var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
             using var image = SKImage.FromPixels(info, pinned.AddrOfPinnedObject(), width * 4)
                 ?? throw new InvalidOperationException("ไม่สามารถสร้างภาพส่งออกได้");
-            using var data = format == ExportImageFormat.Webp
-                ? image.Encode(SKEncodedImageFormat.Webp, Math.Clamp(webpQuality, 1, 100))
-                : image.Encode(SKEncodedImageFormat.Png, 100);
+            using var data = format switch
+            {
+                ExportImageFormat.Webp => image.Encode(SKEncodedImageFormat.Webp, Math.Clamp(webpQuality, 1, 100)),
+                ExportImageFormat.Jpeg => image.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(webpQuality, 1, 100)),
+                _ => image.Encode(SKEncodedImageFormat.Png, 100)
+            };
             if (data is null) throw new InvalidOperationException("ไม่สามารถเข้ารหัสภาพส่งออกได้");
             token.ThrowIfCancellationRequested();
             return data.ToArray();
@@ -167,9 +227,9 @@ public static class PageExport
         finally { pinned.Free(); }
     }
 
-    private static RenderTargetBitmap RenderForExport(PageDocument page, Bitmap artwork)
+    private static RenderTargetBitmap RenderForExport(PageDocument page, Bitmap artwork, bool allowOverflow)
     {
-        if (TextFitting.FirstOverflow([page]) is { } clipped)
+        if (!allowOverflow && TextFitting.FirstOverflow([page]) is { } clipped)
             throw new InvalidOperationException($"ยังไม่ส่งออก · {page.Name} · กรอบคำแปลลำดับที่ {page.Texts.IndexOf(clipped.Text) + 1} ล้นกรอบ · ย่ออักษรให้พอดีหรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด");
         return Render(page, artwork);
     }

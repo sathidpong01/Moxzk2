@@ -43,6 +43,8 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            _ = Task.Run(() => Persistence.WorkflowCache.SweepUnsavedAsync(
+                Path.Combine(Path.GetDirectoryName(Persistence.RecoverySession.DefaultRoot)!, "workflows")));
             var path = StartupProject(desktop.Args);
             var splash = new Views.StartupWindow(path);
             desktop.MainWindow = splash;
@@ -53,21 +55,20 @@ public sealed partial class App : Application
                     var pending = path is null ? null : MainWindow.StartupOpen.Start(path);
                     var window = new MainWindow(Persistence.RecoverySession.DefaultRoot,
                         Path.Combine(Path.GetDirectoryName(Persistence.RecoverySession.DefaultRoot)!, "workspace.json"))
-                        { PendingOpen = pending };
+                        { PendingOpen = pending, PendingImages = StartupImages(desktop.Args) };
                     desktop.MainWindow = window;
                     window.Show();
                     splash.Close();
                 }, DispatcherPriority.Background));
-            desktop.Exit += (_, _) =>
-            {
-                Ocr.LocalOcr.ReleaseResources();
-                Detection.LocalDetection.ReleaseResources();
-                Imaging.SkiaBuffers.ReleaseResources();
-            };
         }
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    internal static string[] StartupImages(string[]? args) =>
+        args is { Length: > 0 } && args.All(path => !path.StartsWith('-') &&
+            Imaging.ImageImport.Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            ? args : [];
 
     internal static string? StartupProject(string[]? args) =>
         args is [var path] && !path.StartsWith('-') && Persistence.ProjectFile.IsSupportedExtension(path)

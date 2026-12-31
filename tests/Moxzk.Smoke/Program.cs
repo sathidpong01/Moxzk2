@@ -60,6 +60,33 @@ AppBuilder.Configure<App>()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+if (args is ["--wave6"])
+{
+    WaveSixChecks.Run();
+    return;
+}
+if (args is ["--wave5", var waveFiveDirectory])
+{
+    WaveFiveChecks.Run(Path.GetFullPath(waveFiveDirectory));
+    return;
+}
+if (args is ["--wave4", var waveFourDirectory])
+{
+    WaveFourChecks.Run(Path.GetFullPath(waveFourDirectory));
+    return;
+}
+if (args is ["--wave3", var waveDirectory])
+{
+    WaveThreeChecks.Run(Path.GetFullPath(waveDirectory));
+    return;
+}
+if (args is ["--wave1"])
+{
+    WaveOneChecks.Run(includeChapter: true);
+    RecoveryChecks.Run(null);
+    AutomationChecks.Run(null);
+    return;
+}
 
 if (args is ["--measure-open", var projectCopy]) { ProjectMemoryChecks.Run(Path.GetFullPath(projectCopy)); return; }
 if (args is ["--clone-layout", var layout]) { CloneLayoutChecks.Run(Path.GetFullPath(layout), "headless"); return; }
@@ -377,6 +404,11 @@ if (editorOnly) args = [args[1]];
 if (!editorOnly)
 {
 EditorPropertyChecks.Run();
+WaveOneChecks.Run();
+WaveSixChecks.Run();
+WaveFiveChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+WaveFourChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-wave4-" + Guid.NewGuid().ToString("N")));
+WaveThreeChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-wave3-" + Guid.NewGuid().ToString("N")));
 FrameWorkChecks.Run();
 FrameIntegrityChecks.Run(first.Document);
 ThaiLayoutChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-thai-layout-" + Guid.NewGuid().ToString("N")));

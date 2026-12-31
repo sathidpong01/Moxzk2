@@ -124,13 +124,21 @@ public sealed class TranslationSettingsStore
         SaveProfilesAsync(preferences, string.IsNullOrWhiteSpace(newKey) ? new Dictionary<Guid, string>() :
             new Dictionary<Guid, string> { [preferences.ActiveGoogleProfileId] = newKey }, cancellationToken);
 
-    internal async Task SaveProfilesAsync(AppPreferences preferences, IReadOnlyDictionary<Guid, string> keys, CancellationToken cancellationToken = default)
+    internal async Task SaveProfilesAsync(AppPreferences preferences, IReadOnlyDictionary<Guid, string> keys,
+        CancellationToken cancellationToken = default, IReadOnlySet<Guid>? deletedKeys = null)
     {
         preferences.Validate();
         var updates = keys.Select(p => (Id: p.Key, Key: p.Value.Trim())).ToArray();
         if (updates.Any(p => p.Key.Length is 0 or > 1024 || p.Key.Any(c => c < '!' || c > '~') ||
             !preferences.GoogleProfiles.Any(profile => profile.Id == p.Id)))
             throw new InvalidDataException("รูปแบบ API key หรือโปรไฟล์ไม่ถูกต้อง");
+        var changes = updates.ToDictionary(p => p.Id, p => (string?)p.Key);
+        if (deletedKeys is not null)
+            foreach (var id in deletedKeys)
+            {
+                if (id == GoogleApiProfile.Development.Id) throw new InvalidDataException("ลบคีย์ทดสอบไม่ได้");
+                changes.TryAdd(id, null); // A replacement typed after staging deletion wins.
+            }
         await _saveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -139,11 +147,12 @@ public sealed class TranslationSettingsStore
                 var previous = new List<(string Target, string? Key)>();
                 try
                 {
-                    foreach (var update in updates)
+                    foreach (var (id, key) in changes)
                     {
-                        var target = CredentialTarget(update.Id);
+                        var target = CredentialTarget(id);
                         var oldKey = _readCredential(target);
-                        _writeCredential(target, update.Key);
+                        if (oldKey == key) continue;
+                        _writeCredential(target, key);
                         previous.Add((target, oldKey));
                     }
                     Directory.CreateDirectory(_directory);

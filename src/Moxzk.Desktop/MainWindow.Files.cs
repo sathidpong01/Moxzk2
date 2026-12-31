@@ -16,7 +16,9 @@ namespace Moxzk.Desktop;
 public sealed partial class MainWindow
 {
     private enum UnsavedChoice { Save, Discard, Cancel }
-    private enum ExportScope { Current, Ready, All, AllWebp }
+    private enum ExportScope { Current, Ready, All, Folder }
+    private int _exportQuality = 92;
+    internal Func<bool, Task<string?>>? ExportPickerOverride { get; set; }
     private string? _projectPath;
     internal StartupOpen? PendingOpen { get; set; }
 
@@ -55,6 +57,7 @@ public sealed partial class MainWindow
         if (!Document.IsDirty) DropRecoverySession();
         RememberReading();
         _projectPath = Path.GetFullPath(path);
+        RememberRecentProject(_projectPath);
         _formatNoticeDocument = snapshot.Pages.Any(p => p.HasEvidence) ? snapshot.DocumentId : null;
         try { await MoveAutomationCacheAsync(); }
         catch (Exception ex) when (IsSettingsError(ex))
@@ -72,12 +75,22 @@ public sealed partial class MainWindow
 
     public Task<bool> OpenProjectFromAsync(string path, CancellationToken cancellationToken = default) => OpenProjectCoreAsync(path, false, cancellationToken);
 
+    private Task OpenLocalProjectAsync(string path) => RunFileOperationAsync(ToastActivity.OpenProject,
+        token => OpenProjectFromAsync(path, token), "เปิดโปรเจกต์ไม่สำเร็จ");
+
     internal Task OpenStartupProjectAsync(StartupOpen pending) => RunFileOperationAsync(ToastActivity.OpenProject,
         token => OpenProjectCoreAsync(pending.Path, false, token, pending.Read), "เปิดโปรเจกต์ไม่สำเร็จ", pending.Stop);
 
     private async Task<bool> OpenProjectCoreAsync(string path, bool recovered, CancellationToken cancellationToken,
         Task<ProjectContent>? started = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!await ConfirmMcpBusyAsync("เปิดโปรเจกต์อื่น")) return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        var lifetime = Document.DocumentId;
+        var revision = Document.Revision;
         ImportedPage?[] staged = [];
         try
         {
@@ -131,18 +144,26 @@ public sealed partial class MainWindow
             }
             var pages = project.Pages;
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await ConfirmMcpBusyAsync("เปิดโปรเจกต์อื่น")) return false;
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
-            cancellationToken.ThrowIfCancellationRequested();
             await _guidedReviewWork;
             await FlushAutomationDraftAsync();
             if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · งานเดิมยังเปิดอยู่");
             await CheckpointAutomationAsync();
             cancellationToken.ThrowIfCancellationRequested();
+            if (_closed || lifetime != Document.DocumentId || revision != Document.Revision)
+            {
+                StatusText.Text = "มีการแก้ไขระหว่างเปิดไฟล์ · งานปัจจุบันยังอยู่";
+                return false;
+            }
+            // Keep the revision check and the swap on the same UI turn.
+            var discarded = _projectPath is null && _automationCache is { Unsaved: true } ? _automationCache : null;
             ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow, savedPage, project.Dialogue);
             staged = [];
-            if (!recovered) await RestoreAutomationAsync();
+            if (discarded is not null) await CleanAutomationCacheAsync(discarded, null);
+            if (!recovered)
+            {
+                RememberRecentProject(_projectPath!);
+                await RestoreAutomationAsync();
+            }
             StatusText.Text = "";
             if (!recovered) Notify(ToastActivity.OpenProject, ToastKind.Success, "เปิดโปรเจกต์แล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
             return true;
@@ -229,6 +250,9 @@ public sealed partial class MainWindow
     private async Task<bool> ConfirmMcpBusyAsync(string action)
     {
         CommitPendingEdits();
+        if (_assistantSession is not null)
+            return await ConfirmWorkspaceActionAsync("ผู้ช่วยแปลกำลังทำงานอยู่",
+                $"เมื่อ{action} แอปจะหยุดผู้ช่วยรอบนี้และยกเลิกคิว Clean/Fit ที่เหลือ ต้องการดำเนินการต่อหรือไม่?", "ดำเนินการต่อ");
         if (!_mcpBusy) return true;
         return await ConfirmWorkspaceActionAsync("ผู้ช่วยแปลกำลังทำงานอยู่",
             $"ผู้ช่วยกำลังส่งคำแปลลงหน้าอยู่ ต้องการ{action}หรือไม่?", "ดำเนินการต่อ");
@@ -236,10 +260,13 @@ public sealed partial class MainWindow
 
     private Guid? _formatNoticeDocument;
 
-    private async Task<bool> ConfirmWorkspaceActionAsync(string title, string message, string confirm)
+    private async Task<bool> ConfirmWorkspaceActionAsync(string title, string message, string confirm, string cancel = "ยกเลิก", bool quality = false)
     {
         if (ClosePrompt.IsVisible) return false;
         ClosePromptTitle.Text = title;
+        KeepEditingButton.Content = cancel;
+        ExportQualityInput.IsVisible = quality;
+        if (quality) ExportQualityInput.Value = _exportQuality;
         ClosePromptMessage.Text = message;
         var previousFocus = FocusManager?.GetFocusedElement() as Control;
         SaveBeforeContinueButton.IsVisible = false;
@@ -259,6 +286,8 @@ public sealed partial class MainWindow
             ClosePrompt.IsVisible = false;
             SaveBeforeContinueButton.IsVisible = true;
             DiscardButton.Content = "ไม่บันทึก";
+            KeepEditingButton.Content = "ยกเลิก";
+            ExportQualityInput.IsVisible = false;
             if (previousFocus?.Focus() != true) Canvas.Focus();
             RefreshFileState();
         }
@@ -339,6 +368,7 @@ public sealed partial class MainWindow
         await FlushAutomationDraftAsync();
         if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · งานเดิมยังเปิดอยู่");
         await CheckpointAutomationAsync();
+        await DiscardUnsavedCacheAsync();
         ReplaceProject([], [], null);
         StatusText.Text = "พร้อมนำเข้าภาพในโปรเจกต์ใหม่";
     }, "สร้างโปรเจกต์ไม่สำเร็จ");
@@ -367,7 +397,7 @@ public sealed partial class MainWindow
             StatusText.Text = "กำลังทำงานกับไฟล์ · รอให้เสร็จหรือยกเลิกก่อนปิด";
             return;
         }
-        if (!Document.IsDirty && !_mcpBusy && _automationRun is null && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted))
+        if (!Document.IsDirty && !_mcpBusy && _assistantSession is null && _assistantStop.IsCompleted && _automationRun is null && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted))
         { _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy(); return; }
         e.Cancel = true;
         await RunFileOperationAsync(ToastActivity.CloseProject, async _ =>
@@ -380,6 +410,10 @@ public sealed partial class MainWindow
             if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · รับ/บันทึกงานก่อนปิด");
             await CheckpointAutomationAsync();
             await FinishRecoveryAsync();
+            await DiscardUnsavedCacheAsync();
+            _automationCache?.Dispose();
+            InvalidateAssistant();
+            await _assistantStop;
             _allowClose = true;
             _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy();
             Close();
@@ -389,7 +423,24 @@ public sealed partial class MainWindow
     private async void ExportCurrentClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.Current);
     private async void ExportReadyClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.Ready);
     private async void ExportAllClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.All);
-    private async void ExportAllWebpClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.AllWebp);
+    private async void ExportAllWebpClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.All, ExportImageFormat.Webp);
+    private async void ExportAllJpegClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.All, ExportImageFormat.Jpeg);
+    private async void ExportFolderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && Enum.TryParse<ExportImageFormat>(tag, out var format))
+            await ExportAsync(ExportScope.Folder, format);
+    }
+
+    private async void ExportQualityClicked(object? sender, RoutedEventArgs e)
+    {
+        if (await ConfirmWorkspaceActionAsync("คุณภาพ WebP / JPEG",
+                "เลือกค่า 1–100 · ค่าสูงให้ภาพละเอียดขึ้นและไฟล์ใหญ่ขึ้น ใช้กับการส่งออกในหน้าต่างนี้", "ใช้ค่านี้", quality: true)
+            && ExportQualityInput.Value is { } value)
+        {
+            _exportQuality = Math.Clamp((int)Math.Round(value), 1, 100);
+            ExportQualityMenuItem.Header = $"คุณภาพ WebP / JPEG · {_exportQuality}…";
+        }
+    }
 
     private void RefreshGuidedExportMenu(IReadOnlySet<Guid>? ready)
     {
@@ -400,11 +451,15 @@ public sealed partial class MainWindow
         items["ExportReadyMenuItem"].Header = pending > 0 ? $"เฉพาะ {ready!.Count} หน้าที่พร้อม · ZIP" : "เฉพาะหน้าที่พร้อม · ZIP";
         items["ExportAllMenuItem"].Header = pending > 0 ? $"ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · PNG · ZIP" : "ทุกหน้า · PNG · ZIP";
         items["ExportAllWebpMenuItem"].Header = pending > 0 ? $"ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · WebP · ZIP" : "ทุกหน้า · WebP · ZIP";
+        var all = pending > 0 ? $"ทุกหน้า · รวม {pending} หน้าที่ยังค้าง" : "ทุกหน้า";
+        items["ExportAllJpegMenuItem"].Header = $"{all} · JPEG · ZIP";
+        items["ExportFolderMenuItem"].Header = $"{all} · ส่งออกไปยังโฟลเดอร์…";
+        items["ExportQualityMenuItem"].Header = $"คุณภาพ WebP / JPEG · {_exportQuality}…";
         items["ExportCurrentMenuItem"].Header = ready is not null && Document.SelectedPageId is { } id && !ready.Contains(id)
-            ? "หน้านี้ · ยังมีงานค้าง · PNG / WebP" : "หน้านี้ · PNG / WebP";
+            ? "หน้านี้ · ยังมีงานค้าง · PNG / WebP / JPEG" : "หน้านี้ · PNG / WebP / JPEG";
     }
 
-    private async Task ExportAsync(ExportScope scope) => await RunFileOperationAsync(ToastActivity.Export, async token =>
+    private async Task ExportAsync(ExportScope scope, ExportImageFormat format = ExportImageFormat.Png) => await RunFileOperationAsync(ToastActivity.Export, async token =>
     {
         CommitPendingEdits();
         var snapshot = Document.CaptureSnapshot();
@@ -418,48 +473,84 @@ public sealed partial class MainWindow
             _ => snapshot.Pages
         };
         if (pages.IsEmpty) return;
-        var overflow = TextFitting.FirstOverflow(pages);
-        if (overflow is { } clipped)
+        var quality = _exportQuality;
+        var allowOverflow = false;
+        if (TextFitting.FirstOverflow(pages) is { } clipped)
         {
-            Document.SelectPage(clipped.Page.Id); Document.SelectText(clipped.Text.Id);
-            Canvas.RegionMode = false; ShowInspectorForEdit(); FitTextButton.Focus();
-            Notify(ToastActivity.Export, ToastKind.Warning, "ยังส่งออกไม่ได้",
-                $"หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น",
-                "เลือกกรอบที่ต้องแก้ให้แล้ว · กดย่ออักษรให้พอดี หรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด แล้วส่งออกอีกครั้ง");
-            return;
+            var detail = $"หน้า {snapshot.Pages.IndexOf(clipped.Page) + 1} · {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น";
+            allowOverflow = await ConfirmWorkspaceActionAsync("พบข้อความล้นกรอบ",
+                $"{detail}\nข้อความที่ล้นอาจทับภาพหรือถูกตัดที่ขอบหน้า หากส่งออกต่อจะใช้กับทุกกรอบในชุดนี้เท่านั้น",
+                "ส่งออกต่อ", "ไปยังกรอบที่ล้น");
+            if (_closed || snapshot.DocumentId != Document.DocumentId || snapshot.Pages != Document.Pages)
+            {
+                NotifyObsolete(ToastActivity.Export, "ยังไม่ได้ส่งออก", "งานเปลี่ยนระหว่างยืนยัน · ตรวจหน้าแล้วส่งออกใหม่");
+                return;
+            }
+            if (!allowOverflow)
+            {
+                Document.SelectPage(clipped.Page.Id);
+                Document.SelectText(clipped.Text.Id);
+                Canvas.RegionMode = false;
+                ShowInspectorForEdit();
+                Canvas.Reveal(clipped.Text.RotatedBounds());
+                FitTextButton.Focus();
+                Notify(ToastActivity.Export, ToastKind.Warning, "ยังส่งออกไม่ได้", detail,
+                    "เลือกกรอบที่ต้องแก้ให้แล้ว · กดย่ออักษรให้พอดี หรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด แล้วส่งออกอีกครั้ง");
+                return;
+            }
         }
-        var zipped = scope != ExportScope.Current;
-        var webpZip = scope == ExportScope.AllWebp;
-        var extension = zipped ? "zip" : "png";
-        var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+
+        var folder = scope == ExportScope.Folder;
+        var zipped = scope is ExportScope.All or ExportScope.Ready;
+        string? path;
+        if (ExportPickerOverride is { } pick) path = await pick(folder);
+        else if (folder)
         {
-            Title = scope == ExportScope.Ready ? $"ส่งออก {pages.Length} หน้าที่พร้อม" : webpZip ? "ส่งออกทุกหน้า (WebP)" : zipped ? "ส่งออกทุกหน้า" : "ส่งออกหน้านี้",
-            DefaultExtension = extension, ShowOverwritePrompt = true,
-            SuggestedFileName = scope == ExportScope.Ready ? "Moxzk-ready-pages.zip"
-                : webpZip ? "Moxzk-pages-webp.zip" : zipped ? "Moxzk-pages.zip" : Path.GetFileNameWithoutExtension(pages[0].Name) + "-translated.png",
-            FileTypeChoices = zipped
-                ? [new FilePickerFileType("ZIP") { Patterns = ["*.zip"] }]
-                : [new FilePickerFileType("PNG") { Patterns = ["*.png"] }, new FilePickerFileType("WebP") { Patterns = ["*.webp"] }]
-        }));
-        if (file is null) return;
-        string path;
-        using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกตำแหน่งส่งออกบนเครื่อง");
+            var folders = await PauseToastsForPickerAsync(() => StorageProvider.OpenFolderPickerAsync(
+                new FolderPickerOpenOptions { Title = $"ส่งออก {pages.Length} หน้า · เลือกโฟลเดอร์ที่ไม่มีไฟล์ชื่อซ้ำ", AllowMultiple = false }));
+            if (folders.Count == 0) return;
+            using var selected = folders[0];
+            path = selected.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกโฟลเดอร์บนเครื่อง");
+        }
+        else
+        {
+            var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = scope == ExportScope.Ready ? $"ส่งออก {pages.Length} หน้าที่พร้อม" : zipped ? $"ส่งออกทุกหน้า ({format})" : "ส่งออกหน้านี้",
+                DefaultExtension = zipped ? "zip" : "png", ShowOverwritePrompt = true,
+                SuggestedFileName = scope == ExportScope.Ready ? "Moxzk-ready-pages.zip"
+                    : zipped ? format == ExportImageFormat.Png ? "Moxzk-pages.zip" : $"Moxzk-pages-{format.ToString().ToLowerInvariant()}.zip"
+                    : Path.GetFileNameWithoutExtension(pages[0].Name) + "-translated.png",
+                FileTypeChoices = zipped
+                    ? [new FilePickerFileType("ZIP") { Patterns = ["*.zip"] }]
+                    : [new FilePickerFileType("PNG") { Patterns = ["*.png"] }, new FilePickerFileType("WebP") { Patterns = ["*.webp"] },
+                       new FilePickerFileType("JPEG") { Patterns = ["*.jpg"] }]
+            }));
+            if (file is null) return;
+            using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกตำแหน่งส่งออกบนเครื่อง");
+        }
+        if (path is null) return;
+        token.ThrowIfCancellationRequested();
         StatusText.Text = "กำลังส่งออกภาพ…";
-        if (zipped)
+        if (folder)
+            await PageExport.FolderAsync(path, pages, format, quality, token, allowOverflow);
+        else if (zipped)
         {
             var originalNumbers = scope == ExportScope.Ready
                 ? snapshot.Pages.Select((page, i) => (page.Id, Number: i + 1)).ToDictionary(p => p.Id, p => p.Number)
                 : null;
             await PageExport.ZipAsync(path, pages, cancellationToken: token, pageNumbers: originalNumbers,
-                format: webpZip ? ExportImageFormat.Webp : ExportImageFormat.Png);
+                format: format, webpQuality: quality, allowOverflow: allowOverflow);
         }
         else
         {
             using var source = await Task.Run(() => ImageImport.DecodeArtwork(pages[0]), token);
-            if (Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase))
-                await PageExport.WebpAsync(path, pages[0], source, cancellationToken: token);
-            else
-                await PageExport.PngAsync(path, pages[0], source, token);
+            await (Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".webp" => PageExport.WebpAsync(path, pages[0], source, quality, token, allowOverflow),
+                ".jpg" => PageExport.JpegAsync(path, pages[0], source, quality, token, allowOverflow),
+                _ => PageExport.PngAsync(path, pages[0], source, token, allowOverflow)
+            });
         }
         StatusText.Text = "";
         Notify(ToastActivity.Export, ToastKind.Success, "ส่งออกภาพแล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
@@ -470,6 +561,7 @@ public sealed partial class MainWindow
         var available = !_fileOperation && !_importing;
         NewProjectButton.IsEnabled = OpenProjectButton.IsEnabled = available;
         RefreshImportAvailability();
+        RefreshPageCommands();
         SaveButton.IsEnabled = SaveAsButton.IsEnabled = available && (Document.Pages.Length > 0 || Document.IsDirty || _projectPath is not null);
         ExportButton.IsEnabled = available && !Document.Pages.IsEmpty;
         CancelFileButton.IsVisible = _fileOperation && !ClosePrompt.IsVisible;

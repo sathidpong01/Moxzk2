@@ -152,7 +152,20 @@ internal static class TranslationChecks
             Click(window, "AddGoogleProfileButton");
             testId = ((GoogleApiProfile)Profiles().SelectedItem!).Id;
             Check(KeyInput().PlaceholderText == "วาง Google API key", "An unconfigured profile displayed masked dots.");
-            window.FindControl<TextBox>("CloudProfileName")!.Text = profileName;
+            var nameInput = window.FindControl<TextBox>("CloudProfileName")!;
+            void Rename(string name, Key key)
+            {
+                nameInput.Text = name;
+                nameInput.Focus();
+                window.SettingsSurface.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+                window.SettingsSurface.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+                Dispatcher.UIThread.RunJobs();
+                Check(window.SettingsSurface.IsVisible && !nameInput.IsVisible &&
+                    ((GoogleApiProfile)Profiles().SelectedItem!).Name == profileName, "Rename key failed or closed settings.");
+            }
+            Rename(profileName, Key.Enter);
+            Click(window, "RenameGoogleProfileButton");
+            Rename("ยกเลิกชื่อ", Key.Escape);
             KeyInput().Text = testKey;
             Test(testKey);
             Profiles().SelectedIndex = 0;
@@ -178,7 +191,8 @@ internal static class TranslationChecks
             {
                 try
                 {
-                    UiPump.Wait(store.SaveProfilesAsync(saved, new Dictionary<Guid, string> { [testId] = "new-test-key", [Guid.Empty] = "new-work-key" }));
+                    UiPump.Wait(store.SaveProfilesAsync(saved, new Dictionary<Guid, string> { [testId] = "new-test-key" },
+                        deletedKeys: new HashSet<Guid> { Guid.Empty }));
                     throw new InvalidOperationException("Locked profile metadata was replaced.");
                 }
                 catch (IOException) { }
@@ -204,10 +218,10 @@ internal static class TranslationChecks
             Profiles().SelectedIndex = 0;
             Click(window, "DeleteCloudKeyButton");
             Click(window, "ConfirmCloudKeyDeleteButton");
-            Check(store.ReadKey(Guid.Empty) is null && store.ReadKey(testId) == testKey,
-                "Confirming deletion did not affect exactly the selected saved profile.");
+            Check(store.ReadKey(Guid.Empty) == workKey && store.ReadKey(testId) == testKey &&
+                window.FindControl<TextBlock>("CloudKeyState")!.Text!.Contains("เมื่อบันทึก"), "Deletion escaped the settings draft.");
             Click(window, "CancelCloudSettingsButton");
-            Check(store.LoadApplication().ActiveGoogleProfileId == testId && ProfileLinkLabel() == $"API · {profileName}",
+            Check(store.ReadKey(Guid.Empty) == workKey && store.LoadApplication().ActiveGoogleProfileId == testId && ProfileLinkLabel() == $"API · {profileName}",
                 "Cancelling a profile switch changed the active profile.");
             window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(fixture.Document with { Id = Guid.NewGuid() }))]);
             window.Document.AddText(20, 20);
@@ -221,6 +235,24 @@ internal static class TranslationChecks
                 WorkflowRecipe.TranslateOnly, replace: true, inWorkspace: true));
             Check(window.AutomationRun is { Complete: true, CredentialProfileId: var runProfile } && runProfile == testId &&
                 handler.Calls == before + 2, "Automation did not capture and use the active profile.");
+            OpenProfileLink();
+            Click(window, "DeleteGoogleProfileButton");
+            Check(Profiles().ItemCount == 1 && !window.FindControl<Button>("DeleteGoogleProfileButton")!.IsEnabled &&
+                store.ReadKey(testId) == testKey && ShowsMaskedKey(workKey), "Deleting a draft lost a credential or enabled deleting the last profile.");
+            Click(window, "CancelCloudSettingsButton");
+            OpenProfileLink();
+            Check(Profiles().ItemCount == 2 && ShowsMaskedKey(testKey), "Cancel did not restore the removed profile.");
+            Click(window, "DeleteGoogleProfileButton");
+            Click(window, "SaveCloudSettingsButton");
+            UiPump.Until(() => !window.SettingsSurface.IsVisible);
+            Check(store.LoadApplication().GoogleProfiles.Length == 1 && store.ReadKey(testId) is null &&
+                store.ReadKey() == workKey, "Save did not remove exactly the selected profile and its credential.");
+            OpenProfileLink();
+            Click(window, "DeleteCloudKeyButton");
+            Click(window, "ConfirmCloudKeyDeleteButton");
+            Click(window, "SaveCloudSettingsButton");
+            UiPump.Until(() => !window.SettingsSurface.IsVisible);
+            Check(store.ReadKey() is null && store.LoadApplication().GoogleProfiles.Length == 1, "Key-only removal did not commit on Save.");
             Console.WriteLine("PASS: masked existing key, isolated profile drafts, explicit test and work routing, transactional save, compact profile controls, and active profile after reopen.");
         }
         finally
@@ -332,7 +364,7 @@ internal static class TranslationChecks
             Check(Uri.UnescapeDataString(request.RequestUri!.Query).Contains("pageToken=page +/2", StringComparison.Ordinal), "Model page token was not encoded and followed.");
             return Task.FromResult(CloudFixture.Models("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-flash-latest", "gemini-3.8-flash-tts"));
         };
-        Check(UiPump.Wait(cloud.ListModelsAsync("smoke-secret", default)).SequenceEqual(new[] { "gemini-3.8-flash", "gemini-4-hydrogen" }) && page == 2, "Google model pagination/filtering/discovery failed.");
+        Check(UiPump.Wait(cloud.ListModelsAsync("smoke-secret", default)).SequenceEqual(new[] { "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-flash-latest" }) && page == 2, "Google model pagination/filtering/discovery failed.");
         handler.Next = (_, _) => Task.FromResult(Translated());
         Check(UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", "ARE YOU AWAKE?", "th", new(), default)) == "ตื่นแล้วเหรอ?", "Non-streamed translation failed.");
         using (var body = JsonDocument.Parse(handler.Body!))
@@ -452,7 +484,7 @@ internal static class TranslationChecks
         Reject(() => UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", "source", "th", new(), default)));
         var calls = handler.Calls;
         Reject(() => UiPump.Wait(Translate("", "gemini-4-hydrogen", "source", "th", new(), default)));
-        foreach (var invalid in new[] { "gemma4:31b", "gemini-flash-latest", "gemini-3-pro-image", "../gemini-4-hydrogen", "gemini-4-hydrogen\nsecret" })
+        foreach (var invalid in new[] { "gemma4:31b", "gemini-flash-latest/..", "gemini-3-pro-image", "../gemini-4-hydrogen", "gemini-4-hydrogen\nsecret" })
             Reject(() => UiPump.Wait(Translate("smoke-secret", invalid, "source", "th", new(), default)));
         Reject(() => UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", new string('x', 20001), "th", new(), default)));
         Check(handler.Calls == calls, "Invalid input reached the network.");

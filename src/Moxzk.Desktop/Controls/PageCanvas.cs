@@ -31,6 +31,7 @@ public sealed partial class PageCanvas : Control
     private static Cursor? s_ibeamCursor;
     private double _penScale;
     private Pen _searchPen = new(SearchHighlight, 3);
+    private Pen _activeSearchPen = new(ActiveSearchHighlight, 4);
     private Pen _regionPen = new(RegionBrush, 1);
     private Pen _selectedRegionPen = new(RegionBrush, 2);
     private Pen _preservedRegionPen = new(PreservedRegionBrush, 1.25, PreservedRegionDashStyle);
@@ -40,7 +41,7 @@ public sealed partial class PageCanvas : Control
     private Pen _marqueePen = new(SelectionBrush, 1);
     private Pen _paintOuterPen = new(Brushes.Black, 2.5);
     private Pen _paintInnerPen = new(Brushes.White, 1);
-    private (string Query, SearchField Field, bool MatchCase, Guid? ObjectId, int Offset) _search = ("", SearchField.Lettering, false, null, 0);
+    private (string Query, SearchField Field, bool MatchCase, Guid? ObjectId, int Offset, SearchField? ActiveField) _search = ("", SearchField.Lettering, false, null, 0, null);
     private EditorDocument? _document;
     private Guid _documentId;
     private PageDocument? _page;
@@ -63,6 +64,28 @@ public sealed partial class PageCanvas : Control
     private Guid? _moveHit;
     private bool _panning;
     private bool _resizing;
+    private bool _rotating;
+    private TextObject? _rotationPreview;
+    internal event Action<TextObject?>? RotationPreviewChanged;
+    internal bool IsTransformingLettering => IsResizingLettering || _rotating;
+    private bool CanRotate => !AddMode && !RegionMode && !PanMode && PaintMode == PaintTool.None && !IsPopupColorSampling;
+    private Point RotationHandle(Rect bounds) => new(bounds.Center.X, bounds.Top - 24 / Scale);
+
+    private void PreviewRotation(Point pointer, KeyModifiers modifiers)
+    {
+        var start = _dragStart!;
+        var center = PageToScreen(TextBounds(start).Center);
+        var delta = pointer - center;
+        if (((Vector)delta).Length < 1) return;
+        var initial = _pointerStart - center;
+        var degrees = start.Angle.GetValueOrDefault() +
+            (Math.Atan2(delta.Y, delta.X) - Math.Atan2(initial.Y, initial.X)) * 180 / Math.PI;
+        degrees = modifiers.HasFlag(KeyModifiers.Shift) ? Math.Round(degrees / 15) * 15 : Math.Round(degrees, 1);
+        degrees = LetteringAngle.Normalize(degrees);
+        _rotationPreview = degrees == start.Angle.GetValueOrDefault() ? start : start with { Angle = degrees };
+        RotationPreviewChanged?.Invoke(_rotationPreview);
+        InvalidateVisual();
+    }
     private bool _space;
     private bool _addMode;
     private bool _panMode;
@@ -91,7 +114,7 @@ public sealed partial class PageCanvas : Control
         Focusable = true;
         ClipToBounds = true;
         AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า");
-        AutomationProperties.SetHelpText(this, "V เลือกและย้าย · ลากมุมขวาล่างเพื่อปรับขนาดกรอบและตัวอักษร · Esc ยกเลิกการลาก · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เลือกทั้งหมด · Delete ลบ · R กรอบต้นฉบับ · T ข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเลื่อนหน้า");
+        AutomationProperties.SetHelpText(this, "V เลือกและย้าย · ลากวงกลมเหนือกรอบเพื่อหมุน · Shift ล็อกทีละ 15° · ลากมุมขวาล่างเพื่อปรับขนาดกรอบและตัวอักษร · Esc ยกเลิกการลาก · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เลือกทั้งหมด · Delete ลบ · R กรอบต้นฉบับ · T ข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเลื่อนหน้า");
     }
 
     public double Scale { get; private set; } = 1;
@@ -134,9 +157,9 @@ public sealed partial class PageCanvas : Control
 
     private TextObject? TextAtPagePosition(Point position) => _page?.Texts.LastOrDefault(text => TextBounds(text).Contains(text.Rotation(true).Transform(position)));
 
-    internal void SetSearchHighlight(string query, SearchField field, bool matchCase, Guid? objectId = null, int offset = 0)
+    internal void SetSearchHighlight(string query, SearchField field, bool matchCase, Guid? objectId = null, int offset = 0, SearchField? activeField = null)
     {
-        var next = (query, field, matchCase, objectId, offset);
+        var next = (query, field, matchCase, objectId, offset, activeField);
         if (_search == next) return;
         _search = next;
         InvalidateVisual();
@@ -145,7 +168,7 @@ public sealed partial class PageCanvas : Control
     public void ShowPage(EditorDocument document, Bitmap? image)
     {
         _document = document;
-        if (IsResizingLettering && (document.SelectedText != _dragStart || document.HasMultipleTexts || document.SelectedRegionId is not null))
+        if (IsTransformingLettering && (document.SelectedText != _dragStart || document.HasMultipleTexts || document.SelectedRegionId is not null))
             EndInteraction();
         if (_moveStart is not null && (document.SelectedPage != _moveStart || document.SelectedRegionId is not null ||
             !_moveIds.SetEquals(document.SelectedTexts.Select(t => t.Id)))) EndInteraction();
@@ -334,6 +357,7 @@ public sealed partial class PageCanvas : Control
         if (_penScale == Scale) return;
         _penScale = Scale;
         _searchPen = new(SearchHighlight, 3 / Scale);
+        _activeSearchPen = new(ActiveSearchHighlight, 4 / Scale);
         _regionPen = new(RegionBrush, 1 / Scale);
         _selectedRegionPen = new(RegionBrush, 2 / Scale);
         _preservedRegionPen = new(PreservedRegionBrush, 1.25 / Scale, PreservedRegionDashStyle);
@@ -354,7 +378,7 @@ public sealed partial class PageCanvas : Control
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
             var page = _movePreview ?? _page;
-            if (AnglePreview is { } previewAngle && page.Texts.FirstOrDefault(t => t.Id == previewAngle.Id) is { } original)
+            if ((_rotationPreview ?? AnglePreview) is { } previewAngle && page.Texts.FirstOrDefault(t => t.Id == previewAngle.Id) is { } original)
                 page = page with { Texts = page.Texts.Replace(original, previewAngle) };
             if (LetteringResizePreview is { } resized)
                 page = page with { Texts = page.Texts.Replace(_dragStart!, resized) };
@@ -367,15 +391,15 @@ public sealed partial class PageCanvas : Control
                 DrawPaintPointer(context, visible);
                 return;
             }
-            var searchSource = _search.Field == SearchField.Source && _search.Query.Length > 0;
+            var searchSource = _search.Field != SearchField.Lettering && _search.Query.Length > 0;
             foreach (var region in _page.Regions)
             {
                 var found = searchSource && HasSearchMatch(region.Source);
                 if (!RegionMode && !found && region.Id != _document?.SourceOfSelection?.Id) continue;
                 var bounds = RegionBounds(region);
-                if (found) context.DrawRectangle(region.Id == _search.ObjectId ? ActiveSearchHighlight : null,
-                    _searchPen, bounds.Inflate(2 / Scale));
-                var isSelected = region.Id == _document?.SelectedRegionId;
+                if (found) context.DrawRectangle(null, region.Id == _search.ObjectId ? _activeSearchPen : _searchPen,
+                    bounds.Inflate(2 / Scale));
+                var isSelected = _document?.IsRegionSelected(region.Id) == true;
                 var isPreserved = region.Kind == TextRegionKind.BackgroundText;
                 if (isPreserved && isSelected)
                     context.FillRectangle(SelectionFill, bounds);
@@ -383,7 +407,7 @@ public sealed partial class PageCanvas : Control
                     ? (isSelected ? _selectedPreservedRegionPen : _preservedRegionPen)
                     : (isSelected ? _selectedRegionPen : _regionPen);
                 context.DrawRectangle(null, pen, bounds);
-                if (isSelected)
+                if (isSelected && _document?.HasRegionGroup != true)
                     context.DrawRectangle(isPreserved ? SelectionBrush : RegionBrush, null, HandleBounds(bounds));
             }
             if (_regionPreview is { } preview) context.DrawRectangle(null, _selectedRegionPen, preview);
@@ -412,15 +436,24 @@ public sealed partial class PageCanvas : Control
                 using var rotation = context.PushTransform(text.Rotation());
                 var selected = singleSelectedId == text.Id || selectedIds?.Contains(text.Id) == true;
                 var layout = GetLayout(text);
-                if (_search.Field == SearchField.Lettering && HasSearchMatch(text.Text))
+                if (_search.Field != SearchField.Source && HasSearchMatch(text.Text))
                     DrawSearchMatches(context, text, layout, bounds);
-                else if (searchSource && HasSearchMatch(text.Source) && linkedTextIds?.Contains(text.Id) != true)
-                    context.DrawRectangle(null, _searchPen, bounds);
+                if (searchSource && HasSearchMatch(text.Source) && linkedTextIds?.Contains(text.Id) != true)
+                    context.DrawRectangle(null, _search.ActiveField == SearchField.Source && text.Id == _search.ObjectId
+                        ? _activeSearchPen : _searchPen, bounds.Inflate(2 / Scale));
                 var overflow = TextFitting.Overflows(page, text, layout);
                 if (selected || overflow)
                     context.DrawRectangle(null, overflow ? _overflowPen : _selectionPen, bounds);
                 if (selected && _document?.HasMultipleTexts == false && _selectionAnchor is null)
+                {
                     context.DrawRectangle(SelectionBrush, null, HandleBounds(bounds));
+                    if (CanRotate)
+                    {
+                        var handle = RotationHandle(bounds);
+                        context.DrawLine(_selectionPen, new Point(bounds.Center.X, bounds.Top), handle);
+                        context.DrawEllipse(Brushes.White, _selectionPen, handle, 5 / Scale, 5 / Scale);
+                    }
+                }
             }
             if (ShowFrameWork && page.HasEvidence && !_compareOriginal)
                 DrawTranslationWarnings(context, page, visible);
@@ -509,7 +542,7 @@ public sealed partial class PageCanvas : Control
             while (breakIndex < breaks.Length && breaks[breakIndex] <= start) breakIndex++;
             var layoutStart = start + breakIndex;
             while (breakIndex < breaks.Length && breaks[breakIndex] < end) breakIndex++;
-            var brush = text.Id == _search.ObjectId && start == _search.Offset ? ActiveSearchHighlight : SearchHighlight;
+            var brush = _search.ActiveField == SearchField.Lettering && text.Id == _search.ObjectId && start == _search.Offset ? ActiveSearchHighlight : SearchHighlight;
             foreach (var area in layout.HitTestTextRange(layoutStart, end + breakIndex - layoutStart))
                 context.FillRectangle(brush, area.Translate(origin));
             start = end;
@@ -520,7 +553,7 @@ public sealed partial class PageCanvas : Control
     {
         base.OnPointerPressed(e);
         if (_page is null || _document is null) return;
-        if (_moveStart is not null || _paintStroke is not null || IsResizingLettering) { e.Handled = true; return; }
+        if (_moveStart is not null || _paintStroke is not null || IsTransformingLettering) { e.Handled = true; return; }
         Focus();
         var point = e.GetCurrentPoint(this);
         _pointerStart = point.Position;
@@ -547,6 +580,15 @@ public sealed partial class PageCanvas : Control
                 var region = _resizing ? selectedRegion : _page.Regions.LastOrDefault(r => RegionBounds(r).Contains(position));
                 if (region is not null)
                 {
+                    if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                    {
+                        var ids = _document.SelectedRegions.Select(r => r.Id).ToHashSet();
+                        if (!ids.Add(region.Id)) ids.Remove(region.Id);
+                        _document.SelectRegions(ids);
+                        _resizing = false;
+                        e.Handled = true;
+                        return;
+                    }
                     _document.SelectRegion(region.Id);
                     if (e.ClickCount == 2) { EditSourceRequested?.Invoke(); e.Handled = true; return; }
                     _regionDrag = region;
@@ -574,7 +616,10 @@ public sealed partial class PageCanvas : Control
                 var selected = _document.SelectedText;
                 _resizing = !additive && !_document.HasMultipleTexts && _document.SelectedRegionId is null &&
                     selected is not null && ((Vector)(PageToScreen(selected.Rotation().Transform(TextBounds(selected).BottomRight)) - point.Position)).Length <= 10;
-                var hit = _resizing ? selected : TextAtPagePosition(position);
+                _rotating = !_resizing && !additive && CanRotate && !_document.HasMultipleTexts &&
+                    _document.SelectedRegionId is null && selected is not null &&
+                    ((Vector)(PageToScreen(selected.Rotation().Transform(RotationHandle(TextBounds(selected)))) - point.Position)).Length <= 10;
+                var hit = _resizing || _rotating ? selected : TextAtPagePosition(position);
                 if (additive && hit is not null)
                 {
                     _document.ToggleTextSelection(hit.Id);
@@ -587,7 +632,7 @@ public sealed partial class PageCanvas : Control
                     _selectionAnchor = position;
                     _selectionBase = additive && _document.SelectedRegionId is null ? _document.SelectedTexts.Select(t => t.Id).ToArray() : [];
                 }
-                else if (e.ClickCount == 2 && !_resizing)
+                else if (e.ClickCount == 2 && !_resizing && !_rotating)
                 {
                     _document.SelectText(hit.Id);
                     EditTextRequested?.Invoke();
@@ -607,7 +652,7 @@ public sealed partial class PageCanvas : Control
                     {
                         _document.SelectText(hit.Id);
                         _dragStart = hit;
-                        if (_resizing) _document.EndEdit();
+                        if (_resizing || _rotating) _document.EndEdit();
                         else _document.BeginEdit();
                     }
                 }
@@ -670,7 +715,8 @@ public sealed partial class PageCanvas : Control
         }
         else if (_dragStart is { } text && _document is not null && _page is not null)
         {
-            if (_resizing)
+            if (_rotating) PreviewRotation(positionOnCanvas, e.KeyModifiers);
+            else if (_resizing)
             {
                 var preview = ResizeLettering(text, _page, delta / Scale);
                 if (preview == LetteringResizePreview) return;
@@ -709,11 +755,20 @@ public sealed partial class PageCanvas : Control
             if (e.InitialPressMouseButton == MouseButton.Left) CompletePaint(e.GetPosition(this));
             return;
         }
+        if (_rotating)
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            if (_rotationPreview is not null || e.GetPosition(this) != _pointerStart)
+                PreviewRotation(e.GetPosition(this), e.KeyModifiers);
+            EndInteraction(commitTransform: true);
+            e.Handled = true;
+            return;
+        }
         if (IsResizingLettering && _page is { } page)
         {
             if (e.InitialPressMouseButton != MouseButton.Left) return;
             LetteringResizePreview = ResizeLettering(_dragStart!, page, (e.GetPosition(this) - _pointerStart) / Scale);
-            EndInteraction(commitResize: true);
+            EndInteraction(commitTransform: true);
             e.Handled = true;
             return;
         }
@@ -757,21 +812,24 @@ public sealed partial class PageCanvas : Control
         FinishGesture();
     }
 
-    public void EndInteraction() => EndInteraction(commitResize: false);
+    public void EndInteraction() => EndInteraction(commitTransform: false);
 
-    private void EndInteraction(bool commitResize)
+    private void EndInteraction(bool commitTransform)
     {
         var pointer = _capturedPointer;
         _capturedPointer = null;
-        FinishGesture(commitResize);
+        FinishGesture(commitTransform);
         pointer?.Capture(null);
     }
 
-    private void FinishGesture(bool commitResize = false)
+    private void FinishGesture(bool commitTransform = false)
     {
         var wasDragging = IsEditingSelection;
-        var resizeStart = IsResizingLettering ? _dragStart : null;
-        var resized = LetteringResizePreview;
+        var transformStart = IsTransformingLettering ? _dragStart : null;
+        var rotated = _rotating;
+        var transformed = _rotationPreview ?? LetteringResizePreview;
+        _rotationPreview = null;
+        _rotating = false;
         _paintStroke?.Dispose();
         _paintStroke = null;
         _dragStart = null;
@@ -790,14 +848,15 @@ public sealed partial class PageCanvas : Control
         _resizing = false;
         if (wasDragging)
         {
-            if (resizeStart is null) _document?.EndEdit();
-            else if (commitResize && resized is not null && _document is { SelectedRegionId: null, HasMultipleTexts: false } document &&
-                     document.DocumentId == _documentId && document.SelectedPageId == _page?.Id && document.SelectedText == resizeStart)
+            if (transformStart is null) _document?.EndEdit();
+            else if (commitTransform && transformed is not null && _document is { SelectedRegionId: null, HasMultipleTexts: false } document &&
+                     document.DocumentId == _documentId && document.SelectedPageId == _page?.Id && document.SelectedText == transformStart)
             {
                 document.EndEdit();
-                document.UpdateText(resized);
+                document.UpdateText(transformed);
             }
-            else LetteringResizePreviewChanged?.Invoke();
+            else if (!rotated) LetteringResizePreviewChanged?.Invoke();
+            if (rotated) RotationPreviewChanged?.Invoke(_document?.SelectedText);
             EditGestureEnded?.Invoke();
         }
         InvalidateVisual();
@@ -817,7 +876,7 @@ public sealed partial class PageCanvas : Control
     {
         base.OnKeyDown(e);
         if (HandlePaintKey(e)) return;
-        if (e.Key == Key.Escape && (_selectionAnchor is not null || _moveStart is not null || IsResizingLettering))
+        if (e.Key == Key.Escape && (_selectionAnchor is not null || _moveStart is not null || IsTransformingLettering))
         {
             EndInteraction();
             e.Handled = true;
@@ -843,7 +902,7 @@ public sealed partial class PageCanvas : Control
         else if (e.Key == Key.Escape) { AddMode = false; RegionMode = false; _document?.SelectText(null); e.Handled = true; }
         else if (e.Key == Key.T) { AddMode = true; e.Handled = true; }
         else if (e.Key == Key.R) { RegionMode = true; e.Handled = true; }
-        else if (e.Key == Key.V) { AddMode = false; PanMode = false; RegionMode = false; if (_document?.SelectedRegionId is not null) _document.SelectText(_document.SelectedTextId); e.Handled = true; }
+        else if (e.Key == Key.V) { AddMode = false; PanMode = false; RegionMode = false; if (_document?.SelectedRegionId is not null || _document?.HasRegionGroup == true) _document.SelectText(_document.SelectedTextId); e.Handled = true; }
         else if (e.Key == Key.H) { PanMode = true; e.Handled = true; }
         else if (PaintMode != PaintTool.None && e.Key is Key.Delete or Key.Enter) e.Handled = true;
         else if (e.Key == Key.Delete) { EndInteraction(); _document?.DeleteSelection(); e.Handled = true; }
@@ -880,6 +939,7 @@ public sealed partial class PageCanvas : Control
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
+        if (_rotating) EndInteraction();
         _space = false;
         _paintSampling = false;
         UpdateCursor();

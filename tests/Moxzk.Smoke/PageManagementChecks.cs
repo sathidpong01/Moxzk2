@@ -20,7 +20,7 @@ using SkiaSharp;
 
 namespace Moxzk.Smoke;
 
-internal static class PageManagementChecks
+internal static partial class PageManagementChecks
 {
     private static void Check(bool condition, string message)
     { if (!condition) throw new InvalidOperationException(message); }
@@ -50,6 +50,7 @@ internal static class PageManagementChecks
         {
             ImportImageFormats();
             var originals = new[] { Page(1), Page(2), Page(3) };
+            WaveTwo(originals, directory, artifacts);
             var inserted = Page(4) with { Texts = [], Regions = [], Patches = [] };
             Model(originals, inserted);
             WorkspaceMemory(originals, directory);

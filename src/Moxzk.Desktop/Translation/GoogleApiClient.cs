@@ -39,7 +39,7 @@ public static class ModelRouting
         {
             var fastModel = !string.IsNullOrWhiteSpace(readingModel) && GoogleApiClient.ValidModel(readingModel)
                 ? readingModel
-                : !string.IsNullOrWhiteSpace(preferred?.Model) && preferred.Model.Contains("lite", StringComparison.OrdinalIgnoreCase) && GoogleApiClient.ValidModel(preferred.Model)
+                : !string.IsNullOrWhiteSpace(preferred?.Model) && GoogleApiClient.ValidModel(preferred.Model)
                     ? preferred.Model
                     : DefaultFastModel;
             var levels = GoogleApiClient.ThinkingLevels(fastModel);
@@ -522,10 +522,10 @@ public sealed partial class GoogleApiClient(HttpClient http)
     public static bool ValidModel(string? name) => name is { Length: <= 256 } &&
         ValidModelRegex().IsMatch(name);
 
-    [GeneratedRegex(@"-(?:preview(?:-[0-9-]+)?|[0-9]+)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"-(?:(?:preview|exp)(?:-[0-9]+)*|latest|[0-9]+)\z", RegexOptions.CultureInvariant)]
     private static partial Regex ModelVariantSuffixRegex();
 
-    [GeneratedRegex(@"\Agemini-(?:[3-9]|[1-9][0-9]+)(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro|hydrogen|carbon|argon)(?:-preview(?:-[0-9-]+)?|-[0-9]+)?\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Agemini-(?:(?:flash(?:-lite)?|pro)-latest|(?:2\.5|(?:[3-9]|[1-9][0-9]+)(?:\.[0-9]+)?)-(?:flash(?:-lite)?|pro|hydrogen|carbon|argon)(?:-(?:(?:preview|exp)(?:-[0-9]+)*|latest|[0-9]+))?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex ValidModelRegex();
     private static string? StringProperty(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object &&
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -692,7 +692,7 @@ public sealed partial class GoogleApiClient(HttpClient http)
         if (thinkingLevel != "default") generation["thinking_level"] = thinkingLevel;
 
         var systemInstruction = BuildStableSystemInstruction(
-            languageName, languageCode, reference.Owner, visual is not null, hasFreeText, collectMemory, includeStoryBible: true);
+            languageName, languageCode, reference.Owner, visual is not null, hasFreeText, collectMemory, includeStoryBible: collectMemory);
 
         var payload = new
         {
@@ -862,59 +862,55 @@ public sealed partial class GoogleApiClient(HttpClient http)
                     }
                 }
             };
-        return new
+        var properties = new Dictionary<string, object>
         {
-            type = "object",
-            additionalProperties = false,
-            required = new[] { "pages" },
-            properties = new
+            ["pages"] = new
             {
-                pages = new
+                type = "array",
+                items = new { type = "object", additionalProperties = false, required = new[] { "pageId", "translations" }, properties = pageProps }
+            }
+        };
+        if (collectMemory)
+            properties["storyBible"] = new
+            {
+                type = "object",
+                additionalProperties = false,
+                properties = new
                 {
-                    type = "array",
-                    items = new { type = "object", additionalProperties = false, required = new[] { "pageId", "translations" }, properties = pageProps }
-                },
-                storyBible = new
-                {
-                    type = "object",
-                    additionalProperties = false,
-                    properties = new
+                    characters = new
                     {
-                        characters = new
+                        type = "array",
+                        items = new
                         {
-                            type = "array",
-                            items = new
+                            type = "object",
+                            additionalProperties = false,
+                            required = new[] { "name" },
+                            properties = new
                             {
-                                type = "object",
-                                additionalProperties = false,
-                                required = new[] { "name" },
-                                properties = new
-                                {
-                                    name = new { type = "string" },
-                                    aliases = new { type = "array", items = new { type = "string" } },
-                                    gender = new { type = "string" },
-                                    personality = new { type = "string" },
-                                    speechStyle = new { type = "string" },
-                                    selfPronoun = new { type = "string" },
-                                    addressRules = new { type = "string" }
-                                }
+                                name = new { type = "string" },
+                                aliases = new { type = "array", items = new { type = "string" } },
+                                gender = new { type = "string" },
+                                personality = new { type = "string" },
+                                speechStyle = new { type = "string" },
+                                selfPronoun = new { type = "string" },
+                                addressRules = new { type = "string" }
                             }
-                        },
-                        settingAndArcs = new { type = "string" },
-                        glossary = new
+                        }
+                    },
+                    settingAndArcs = new { type = "string" },
+                    glossary = new
+                    {
+                        type = "array",
+                        items = new
                         {
-                            type = "array",
-                            items = new
-                            {
-                                type = "object",
-                                additionalProperties = false,
-                                required = new[] { "source", "translation" },
-                                properties = new { source = new { type = "string" }, translation = new { type = "string" } }
-                            }
+                            type = "object",
+                            additionalProperties = false,
+                            required = new[] { "source", "translation" },
+                            properties = new { source = new { type = "string" }, translation = new { type = "string" } }
                         }
                     }
                 }
-            }
-        };
+            };
+        return new { type = "object", additionalProperties = false, required = new[] { "pages" }, properties };
     }
 }

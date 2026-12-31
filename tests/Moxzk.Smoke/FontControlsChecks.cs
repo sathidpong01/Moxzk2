@@ -193,7 +193,7 @@ internal static class FontControlsChecks
         canvas.FitPage();
         var firstTools = ToolbarOnCanvas();
         var firstBounds = canvas.SelectedLetteringOnScreen()!.Value;
-        Check(firstTools.Bottom < firstBounds.Top, "The toolbar was not above a frame with room overhead.");
+        Check(firstTools.Bottom < firstBounds.Top, $"The toolbar {firstTools} was not above a frame with room overhead {firstBounds}.");
         Capture("floating-toolbar-above");
         var dragStart = canvas.TranslatePoint(firstBounds.Center, window)!.Value;
         var dragEnd = dragStart + new Vector(15, 30);

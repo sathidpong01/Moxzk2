@@ -610,7 +610,18 @@ internal static partial class McpChecks
             {
                 window.Document.MarkSaved(window.Document.CaptureSnapshot());
                 window.Close();
-                Dispatcher.UIThread.RunJobs();
+                if (window.HasActiveAssistantSession)
+                {
+                    UiPump.Until(() => window.FindControl<Button>("KeepEditingButton")!.IsEffectivelyVisible);
+                    Click(window.FindControl<Button>("KeepEditingButton")!);
+                    UiPump.Until(() => !window.FindControl<Button>("KeepEditingButton")!.IsEffectivelyVisible);
+                    Check(window.IsVisible && window.HasActiveAssistantSession, "Cancel closing must keep the assistant.");
+                    Dispatcher.UIThread.RunJobs();
+                    window.Close();
+                    UiPump.Until(() => window.FindControl<Button>("DiscardButton")!.IsEffectivelyVisible);
+                    Click(window.FindControl<Button>("DiscardButton")!);
+                }
+                UiPump.Until(() => !window.IsVisible);
             }
             flowStore.DeleteKey();
         }
@@ -1719,9 +1730,24 @@ internal static partial class McpChecks
                 Check(toolNames.Contains(expectedTool), $"Missing MCP tool in tools/list: {expectedTool}");
             }
 
-            // 3c. list_open_windows
+            // 3c. Exercise registry pruning through the real proxy.
+            var livePath = Directory.GetFiles(registryDir, "*.json").Single();
+            var deadId = Guid.NewGuid().ToString("N");
+            const int deadPid = int.MaxValue;
+            var deadPath = Path.Combine(registryDir, $"{deadPid}-{deadId}.json");
+            var deadEntry = new McpWindowRecord(McpProtocol.PipeName(deadPid, deadId), deadPid, deadId,
+                Guid.NewGuid().ToString(), "fixture", "", 0, DateTime.UtcNow.ToString("O"));
+            File.WriteAllText(deadPath, JsonSerializer.Serialize(deadEntry, McpProtocol.WireJson));
+            var corrupt = Path.Combine(registryDir, $"{deadPid}-{Guid.NewGuid():N}.json");
+            var recent = Path.Combine(registryDir, $"{deadPid}-{Guid.NewGuid():N}.json");
+            File.WriteAllText(corrupt, "{");
+            File.WriteAllText(recent, "{");
+            File.SetLastWriteTimeUtc(corrupt, DateTime.UtcNow.AddDays(-2));
             var (winErr, winText, winJson) = client.CallTool("list_open_windows");
             Check(!winErr && winJson is not null, $"list_open_windows failed: {winText}");
+            Check(File.Exists(livePath) && !File.Exists(deadPath) && !File.Exists(corrupt) && File.Exists(recent),
+                "Registry scan retained stale entries or removed live/fresh ones.");
+            File.Delete(recent);
             var windows = winJson!["windows"]!.AsArray();
             var docIdStr = window.Document.DocumentId.ToString();
             Check(windows.Count == 1 && windows[0]!["documentId"]!.GetValue<string>() == docIdStr &&

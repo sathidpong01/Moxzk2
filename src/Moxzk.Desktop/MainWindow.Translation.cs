@@ -55,6 +55,7 @@ public sealed partial class MainWindow
     private void RefreshTranslationState()
     {
         var busy = IsProcessing;
+        if (_applicationSettingsWindow is { IsVisible: true } settings) settings.SetProcessing(busy);
         RetranslateFrameButton.IsEnabled = TranslateButton.IsEnabled = IsGoogleApiEnabled && !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
         ToolTip.SetTip(TranslateButton, IsGoogleApiEnabled
             ? "แปลต้นฉบับที่เลือก"
@@ -123,11 +124,14 @@ public sealed partial class MainWindow
         CloudProfileInput.IsEnabled = CloudProfileName.IsEnabled = TestTextButton.IsEnabled = editable;
         AddGoogleProfileButton.IsEnabled = editable && _googleProfileDrafts.Count < Settings.GoogleApiProfile.MaxProfiles;
         RenameGoogleProfileButton.IsEnabled = CloudKeyInput.IsEnabled = editable && !DraftUsesDevelopmentKey;
-        var keyLength = _translationStore.ReadKey(_draftGoogleProfileId)?.Length ?? 0;
+        DeleteGoogleProfileButton.IsEnabled = editable && !DraftUsesDevelopmentKey && _googleProfileDrafts.Count > 1;
+        var deleting = _deletedKeyProfiles.Contains(_draftGoogleProfileId);
+        var keyLength = deleting ? 0 : _translationStore.ReadKey(_draftGoogleProfileId)?.Length ?? 0;
         var saved = keyLength > 0;
         CloudKeyInput.PlaceholderText = saved ? new string(CloudKeyInput.PasswordChar, keyLength) : "วาง Google API key";
         DeleteCloudKeyButton.IsEnabled = editable && saved && !DraftUsesDevelopmentKey;
         CloudKeyState.Text = DraftUsesDevelopmentKey ? "ใช้ API key สำหรับทดสอบ · แก้ในไฟล์ .env แล้วเปิดแอปใหม่"
+            : deleting ? "จะลบคีย์เดิมเมื่อบันทึก · วางคีย์ใหม่เพื่อใช้แทนได้"
             : saved ? "มี API key บันทึกไว้ · พิมพ์เพื่อเปลี่ยนคีย์" : "โปรไฟล์นี้ยังไม่มี API key";
     }
 
@@ -186,11 +190,12 @@ public sealed partial class MainWindow
             {
                 GoogleApiEnabled = GoogleApiEnabledInput.IsChecked == true
             };
-            await _translationStore.SaveProfilesAsync(application, _googleKeyDrafts);
+            await _translationStore.SaveProfilesAsync(application, _googleKeyDrafts, deletedKeys: _deletedKeyProfiles);
             _translationStore.SelectProfileForSession(_draftGoogleProfileId);
             _cloudModels = _googleModelLists.GetValueOrDefault(_draftGoogleProfileId, []);
             SetApplicationPreferences(application); ApplyRecoveryPreferences();
-            if (previousGoogle && !application.GoogleApiEnabled) CancelRunningGoogleOperations();
+            if (previousGoogle && !application.GoogleApiEnabled || _deletedKeyProfiles.Any(id => !_googleKeyDrafts.ContainsKey(id)))
+                CancelRunningGoogleOperations();
             if (application.McpEnabled != previousMcp) OnSetMcpHostEnabled(application.McpEnabled);
             Processing.Gpu.GpuAcceleration.SetPreference(application.GpuEnabled);
             _translationPreferences = preferences;
@@ -210,6 +215,7 @@ public sealed partial class MainWindow
 
     private void SetSettingsBusy(bool busy)
     {
+        DeleteGoogleProfileButton.IsEnabled = false;
         GoogleApiEnabledInput.IsEnabled = !busy;
         LoadCloudModelsButton.IsEnabled = SaveCloudSettingsButton.IsEnabled = CloudKeyInput.IsEnabled =
             CloudModelInput.IsEnabled = CloudLanguageInput.IsEnabled = DeleteCloudKeyButton.IsEnabled = !busy;
@@ -236,6 +242,7 @@ public sealed partial class MainWindow
         CloudKeyDeleteConfirmation.IsVisible = false;
         CloudKeyInput.Text = "";
         _googleKeyDrafts.Clear();
+        _deletedKeyProfiles.Clear();
         TranslationPrompt.IsVisible = false;
         _applicationSettingsWindow?.Hide();
         WorkspaceSurface.IsEnabled = true;
@@ -248,7 +255,7 @@ public sealed partial class MainWindow
     {
         if (!DeleteCloudKeyButton.IsEnabled) return;
         var profile = _googleProfileDrafts.Single(item => item.Id == _draftGoogleProfileId);
-        CloudKeyDeleteQuestion.Text = $"ลบ API key ที่บันทึกไว้ของโปรไฟล์ “{profile.Name}” ทันทีหรือไม่?";
+        CloudKeyDeleteQuestion.Text = $"ลบ API key ที่บันทึกไว้ของโปรไฟล์ “{profile.Name}” เมื่อกดบันทึกหรือไม่?";
         CloudKeyDeleteConfirmation.IsVisible = true;
         CancelCloudKeyDeleteButton.Focus();
     }
@@ -263,21 +270,12 @@ public sealed partial class MainWindow
     {
         if (!CloudKeyDeleteConfirmation.IsVisible || !DeleteCloudKeyButton.IsEnabled) return;
         CloudKeyDeleteConfirmation.IsVisible = false;
-        try
-        {
-            _automationCancellation?.Cancel(); _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); _ocrCancellation?.Cancel(); _ocrBatchCancellation?.Cancel();
-            _translationStore.DeleteKey(_draftGoogleProfileId);
-            _googleKeyDrafts.Remove(_draftGoogleProfileId);
-            CloudKeyInput.Text = "";
-            UpdateKeyState();
-            CloudKeyInput.Focus();
-            CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastActivity.ApiKey, Controls.ToastKind.Success, "ลบ API key แล้ว");
-        }
-        catch (Exception ex) when (IsSettingsError(ex))
-        {
-            NotifySettings(Controls.ToastActivity.ApiKey, Controls.ToastKind.Error, "ลบ API key ไม่สำเร็จ", details: SafeSettingsMessage(ex));
-        }
+        _deletedKeyProfiles.Add(_draftGoogleProfileId);
+        _googleKeyDrafts.Remove(_draftGoogleProfileId);
+        CloudKeyInput.Text = "";
+        UpdateKeyState();
+        CloudKeyInput.Focus();
+        CloudSettingsStatus.Text = "";
     }
 
     private void KeepTranslationClicked(object? sender, RoutedEventArgs e)

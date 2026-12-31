@@ -24,6 +24,17 @@ internal static class GpuAddon
         new("CUDA Runtime", "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.0.96-archive.zip", 2873447,
             "A2ED875F9997AA24904FB70CC9DB3ACD9308433CDE99BC8E63EC1271C9DA31B4", ["cudart64_13.dll"])
     ];
+    internal static IEnumerable<string> InstalledNames => Packages.SelectMany(package =>
+        package.Files.Concat(Enumerable.Range(0, 10).Select(i => $"{package.Name.Replace(' ', '-')}-license-{i}.txt")))
+        .Append("runtime.json");
+
+    internal static void Remove(Action delete)
+    {
+        if (!InstallGate.Wait(0)) throw new IOException("กำลังติดตั้งชุด GPU");
+        try { GpuAcceleration.WithWorkerStopped(delete, removingAddon: true); }
+        finally { InstallGate.Release(); }
+    }
+
     public static long DownloadBytes => Packages.Sum(p => p.Bytes);
     public static bool Installed => File.Exists(Path.Combine(InstalledPath, "runtime.json"));
     private static readonly SemaphoreSlim InstallGate = new(1, 1);

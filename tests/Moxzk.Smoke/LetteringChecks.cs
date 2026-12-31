@@ -150,7 +150,7 @@ internal static class LetteringChecks
             UiPump.Wait(window.TranslateSelectedAsync());
             Check(window.Document.SelectedText!.FontSize == 64, "Retranslation silently changed user typography.");
             window.Document.MarkSaved(window.Document.CaptureSnapshot());
-            window.FindControl<MenuItem>("ExportCurrentMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
+            JumpToOverflow(window, "ExportCurrentMenuItem");
             Check(ToastChecks.Host(window).History[0].Title.Contains("ยังส่งออกไม่ได้") && window.Document.SelectedTextId == translated.Id && !window.Document.IsDirty,
                 "Export did not reveal overflow before opening the native picker, or changed saved content.");
             Frame(window, artifacts, "lettering-overflow");
@@ -172,7 +172,7 @@ internal static class LetteringChecks
             window.Document.SelectText(window.Document.SelectedPage!.Texts[0].Id);
             window.Document.UpdateText(window.Document.SelectedText! with { FontSize = 64 });
             window.Document.SelectPage(page.Id);
-            window.FindControl<MenuItem>("ExportAllMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
+            JumpToOverflow(window, "ExportAllMenuItem");
             Check(window.Document.SelectedPageId == second.Id && window.FindControl<PageCanvas>("Canvas")!.SelectedTextOverflows, "All-page export did not find off-page overflow.");
             Click(window, "FitTextButton"); ToastChecks.Host(window).ClearVisible(); Frame(window, artifacts, "lettering-fitted");
             window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs(); window.FindControl<PageCanvas>("Canvas")!.FitPage(); Frame(window, artifacts, "lettering-fitted-compact");
@@ -427,7 +427,7 @@ internal static class LetteringChecks
         foreach (var x in new[] { frame.X, frame.X + frame.Width })
         foreach (var y in new[] { frame.Y, frame.Y + frame.Height })
             Check(Math.Pow((x - 300) / 200, 2) + Math.Pow((y - 250) / 180, 2) < .95, "Unsafe corner in oval.");
-        var cache = new WorkflowCache(directory, Path.Combine(directory, "vertical.moxzk"));
+        using var cache = new WorkflowCache(directory, Path.Combine(directory, "vertical.moxzk"));
         var hash = UiPump.Wait(cache.SavePayloadAsync(new() { LetteringAppearances = styles }));
         Check(cache.ReadPayload(hash).LetteringAppearances[source.Id] == styles[source.Id], "Draft lost its safe area.");
         var stale = new EditorDocument();
@@ -906,7 +906,7 @@ internal static class LetteringChecks
         doc.SelectRegion(crop.Id); Check(RedPixels() > 20, "Selecting a linked source crop hid the lettering warning.");
         Check(doc.Revision == revision && !doc.IsDirty, "Persistent warnings or selection changed document content.");
         doc.SelectText(good.Id);
-        window.FindControl<MenuItem>("ExportCurrentMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
+        JumpToOverflow(window, "ExportCurrentMenuItem");
         var message = ToastChecks.Host(window).History[0].Summary!;
         Check(message.Contains("กรอบคำแปลลำดับที่ 2", StringComparison.Ordinal) && !message.Contains("2 กรอบ", StringComparison.Ordinal) &&
             doc.SelectedTextId == bad.Id && TextFitting.FirstOverflow([doc.SelectedPage!])?.Text.Id == bad.Id,
@@ -1152,6 +1152,17 @@ internal static class LetteringChecks
         control.Measure(new Size(page.PixelWidth, page.PixelHeight)); control.Arrange(new Rect(0, 0, page.PixelWidth, page.PixelHeight));
         var bitmap = new RenderTargetBitmap(new PixelSize(page.PixelWidth, page.PixelHeight)); bitmap.Render(control); return bitmap;
     }
+    private static void JumpToOverflow(MainWindow window, string menu)
+    {
+        window.FindControl<MenuItem>(menu)!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        var prompt = window.FindControl<Border>("ClosePrompt")!;
+        Check(prompt.IsVisible && window.FindControl<Button>("KeepEditingButton")!.Content is "ไปยังกรอบที่ล้น",
+            "Export did not offer a choice before the picker.");
+        Click(window, "KeepEditingButton");
+        UiPump.Until(() => !prompt.IsVisible && window.FindControl<Button>("ExportButton")!.IsEnabled);
+    }
+
     private static void Click(MainWindow window, string name)
     {
         var button = window.FindControl<Button>(name)!; Check(button.IsEffectivelyEnabled, "Disabled fit action: " + name);

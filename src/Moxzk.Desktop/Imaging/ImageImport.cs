@@ -63,67 +63,59 @@ public static class ImageImport
     private static void VerifyArtworkHeader(PageDocument page)
     {
         using var codec = SkiaBuffers.CreateCodec(page.Artwork, out var stream);
-        using (stream)
-        {
-            if (codec is null) throw new InvalidDataException($"อ่านภาพในโปรเจกต์ไม่ได้: {page.Name}");
-            if ((long)codec.Info.Width * codec.Info.Height > 32_000_000)
-                throw new InvalidDataException($"ภาพมีความละเอียดเกิน 32 ล้านพิกเซล: {page.Name}");
-            if (codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight)
-                throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {page.Name}");
-        }
+        using (stream) ValidateHeader(codec, page);
     }
 
     internal static Task<Bitmap> DecodeThumbnailAsync(PageDocument page, CancellationToken cancellationToken = default) =>
-        Task.Run(() => DecodeThumbnail(page.Artwork, page.Name, page), cancellationToken);
+        Task.Run(() => DecodeStored(page, thumbnail: true), cancellationToken);
 
-    internal static Bitmap DecodeArtwork(PageDocument page) => DecodeArtwork(page.Artwork, page.Name, page);
+    internal static Bitmap DecodeArtwork(PageDocument page) => DecodeStored(page, thumbnail: false);
 
-    private static (int Width, int Height) ValidateHeader(Stream stream, string name, PageDocument? stored, string paramName)
+    // Existing projects use the encoded pixel grid, including for old EXIF-tagged
+    // artwork. Rotating that grid would detach accepted patches, paint and lettering.
+    private static void ValidateHeader(SKCodec? codec, PageDocument page)
     {
-        using var header = new SkiaSharp.SKManagedStream(stream, false);
-        using var codec = SkiaSharp.SKCodec.Create(header);
-        if (codec is null && stored is null) throw new ArgumentException($"อ่านภาพไม่ได้: {name}", paramName);
-        if (codec is null) throw new InvalidDataException($"อ่านภาพในโปรเจกต์ไม่ได้: {name}");
-        var width = codec.Info.Width;
-        var height = codec.Info.Height;
-        if ((long)width * height > 32_000_000)
-            throw new InvalidDataException($"ภาพมีความละเอียดเกิน 32 ล้านพิกเซล: {name}");
-        if (stored is not null && (width != stored.PixelWidth || height != stored.PixelHeight))
-            throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {name}");
-        return (width, height);
+        if (codec is null) throw new InvalidDataException($"อ่านภาพในโปรเจกต์ไม่ได้: {page.Name}");
+        if ((long)codec.Info.Width * codec.Info.Height > 32_000_000)
+            throw new InvalidDataException($"ภาพมีความละเอียดเกิน 32 ล้านพิกเซล: {page.Name}");
+        if (codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight)
+            throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {page.Name}");
     }
 
-    private static Bitmap DecodeThumbnail(ReadOnlyMemory<byte> data, string name, PageDocument stored)
+    private static Bitmap DecodeStored(PageDocument page, bool thumbnail)
     {
-        using var stream = SkiaBuffers.OpenReadStream(data);
-        var (width, height) = ValidateHeader(stream, name, stored, nameof(data));
-        stream.Position = 0;
-        if (Math.Max(width, height) <= MaxThumbnailEdge)
-            return new Bitmap(stream);
-        return width >= height
-            ? Bitmap.DecodeToWidth(stream, MaxThumbnailEdge, BitmapInterpolationMode.HighQuality)
-            : Bitmap.DecodeToHeight(stream, MaxThumbnailEdge, BitmapInterpolationMode.HighQuality);
-    }
-
-    private static Bitmap DecodeArtwork(ReadOnlyMemory<byte> data, string name, PageDocument? stored)
-    {
-        using var stream = SkiaBuffers.OpenReadStream(data);
-        ValidateHeader(stream, name, stored, nameof(data));
-        stream.Position = 0;
-        SkiaBuffers.RecordDecode();
-        var image = new Bitmap(stream);
-        try
+        using var stream = SkiaBuffers.OpenReadStream(page.Artwork);
+        using (var header = new SKManagedStream(stream, false))
+        using (var codec = SKCodec.Create(header))
         {
-            if ((long)image.PixelSize.Width * image.PixelSize.Height > 32_000_000)
-                throw new InvalidDataException("ภาพมีความละเอียดเกิน 32 ล้านพิกเซล");
-            if (stored is not null && (image.PixelSize.Width != stored.PixelWidth || image.PixelSize.Height != stored.PixelHeight))
-                throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {name}");
-            return image;
+            ValidateHeader(codec, page);
+            if (codec.EncodedOrigin != SKEncodedOrigin.TopLeft)
+            {
+                using var pixels = SkiaBuffers.DecodeRawPixels(codec);
+                if (!thumbnail) return ToBitmap(pixels);
+                using var full = ToBitmap(pixels);
+                return Thumbnail(full);
+            }
         }
-        catch { image.Dispose(); throw; }
+
+        // Keep the normal fast path, including downsampled decoding for distant pages.
+        stream.Position = 0;
+        if (thumbnail && Math.Max(page.PixelWidth, page.PixelHeight) > MaxThumbnailEdge)
+            return page.PixelWidth >= page.PixelHeight
+                ? Bitmap.DecodeToWidth(stream, MaxThumbnailEdge, BitmapInterpolationMode.HighQuality)
+                : Bitmap.DecodeToHeight(stream, MaxThumbnailEdge, BitmapInterpolationMode.HighQuality);
+        if (!thumbnail) SkiaBuffers.RecordDecode();
+        var image = new Bitmap(stream);
+        if (image.PixelSize == new PixelSize(page.PixelWidth, page.PixelHeight)) return image;
+        image.Dispose();
+        throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {page.Name}");
     }
 
-    private static Bitmap DecodeImport(ReadOnlyMemory<byte> data, string name)
+    private static Bitmap ToBitmap(SKBitmap pixels) =>
+        new(PixelFormat.Bgra8888, AlphaFormat.Premul, pixels.GetPixels(),
+            new PixelSize(pixels.Width, pixels.Height), new Vector(96, 96), pixels.RowBytes);
+
+    private static Bitmap DecodeImport(ref ReadOnlyMemory<byte> data, string name)
     {
         // Some decoders return a partially populated bitmap on truncated input. Check
         // the result of the one full decode and use those very pixels for the thumbnail.
@@ -137,25 +129,34 @@ public static class ImageImport
                 (end < 0 || end + 8 > data.Length) ||
                 codec.EncodedFormat == SKEncodedImageFormat.Jpeg && data.Span.LastIndexOf((ReadOnlySpan<byte>)[255, 217]) < 0)
                 throw new InvalidDataException("ข้อมูลท้ายภาพไม่ครบ");
-            using var pixels = new SKBitmap(info.Width, info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-            SkiaBuffers.RecordDecode();
-            var result = codec.GetPixels(pixels.Info, pixels.GetPixels());
-            if (result != SKCodecResult.Success) throw new InvalidDataException("ข้อมูลภาพไม่ครบหรือเสียหาย");
-            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, pixels.GetPixels(),
-                new PixelSize(info.Width, info.Height), new Vector(96, 96), pixels.RowBytes);
+            using var pixels = SkiaBuffers.DecodeRawPixels(codec);
+            if (codec.EncodedOrigin == SKEncodedOrigin.TopLeft) return ToBitmap(pixels);
+
+            using var oriented = SkiaBuffers.Orient(pixels, codec.EncodedOrigin);
+            using var normalized = oriented.Encode(SKEncodedImageFormat.Png, 100)
+                ?? throw new InvalidDataException("บันทึกภาพหลังปรับทิศทางไม่ได้");
+            if (normalized.Size > 64 * 1024 * 1024)
+                throw new InvalidDataException("ภาพหลังปรับทิศทางมีขนาดเกิน 64 MB");
+            data = normalized.ToArray();
+            return ToBitmap(oriented);
         }
+    }
+
+    private static Bitmap Thumbnail(Bitmap image)
+    {
+        var size = image.PixelSize;
+        var scale = Math.Min(1, (double)MaxThumbnailEdge / Math.Max(size.Width, size.Height));
+        var thumbnailSize = new PixelSize(Math.Max(1, (int)Math.Round(size.Width * scale)),
+            Math.Max(1, (int)Math.Round(size.Height * scale)));
+        return image.CreateScaledBitmap(thumbnailSize, BitmapInterpolationMode.HighQuality);
     }
 
     private static ImportedPage Decode(ReadOnlyMemory<byte> data, string name, PageDocument? stored)
     {
-        var image = stored == null ? DecodeImport(data, name) : DecodeArtwork(data, name, stored);
+        var image = stored == null ? DecodeImport(ref data, name) : DecodeArtwork(stored);
         try
         {
-            var size = image.PixelSize;
-            var scale = Math.Min(1, (double)MaxThumbnailEdge / Math.Max(size.Width, size.Height));
-            var thumbnailSize = new PixelSize(Math.Max(1, (int)Math.Round(size.Width * scale)),
-                Math.Max(1, (int)Math.Round(size.Height * scale)));
-            var thumbnail = image.CreateScaledBitmap(thumbnailSize, BitmapInterpolationMode.HighQuality);
+            var thumbnail = Thumbnail(image);
             var page = stored ?? new PageDocument(Guid.NewGuid(), name, data, image.PixelSize.Width, image.PixelSize.Height, []);
             return new ImportedPage(page, image, thumbnail);
         }

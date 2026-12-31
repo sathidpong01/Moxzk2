@@ -308,6 +308,10 @@ internal static class CleanChecks
         var position = apply.TranslatePoint(default, window)!.Value;
         Check(position.Y >= 0 && position.Y + apply.Bounds.Height <= window.Bounds.Height && mask.Bounds.Height > 80, "Compact Clean UI clipped controls or canvas.");
         SaveFrame(window, artifacts, "clean-preview-compact");
+        mask.Undo();
+        Check(!apply.IsEnabled && !document.IsDirty, "Mask Undo retained obsolete preview or edited the document.");
+        mask.Redo();
+        Check(!apply.IsEnabled && mask.HasMask, "Mask Redo reused an obsolete preview.");
         Paint(); Check(!apply.IsEnabled, "Edited mask retained obsolete preview.");
         pending = window.GenerateCleanAsync(); Paint(); UiPump.Wait(pending);
         Check(!apply.IsEnabled && !document.IsDirty, "Mask edit during inference accepted old output.");

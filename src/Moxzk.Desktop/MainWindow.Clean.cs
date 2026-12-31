@@ -28,6 +28,8 @@ public sealed partial class MainWindow
             _cleanTarget is { } current && Document.IsCurrentCleanTarget(current);
         CleanStopButton.IsVisible = _cleanCancellation is not null || _cleanBatchCancellation is not null;
         CleanInstallButton.IsEnabled = _cleanCancellation is null && _cleanBatchCancellation is null && _cleanTarget is not null;
+        CleanUndoButton.IsEnabled = CleanDraftEditable && CleanMask.CanUndo;
+        CleanRedoButton.IsEnabled = CleanDraftEditable && CleanMask.CanRedo;
         CleanEraserButton.IsEnabled = CleanClearButton.IsEnabled = CleanDraftEditable && _cleanArea is not null;
         CleanProgress.IsVisible = _cleanCancellation is not null || _cleanBatchCancellation is not null;
         CleanCompareButton.IsEnabled = _cleanResult is not null;
@@ -178,6 +180,8 @@ public sealed partial class MainWindow
     private void CleanBrushChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     { if (CleanMask is not null) CleanMask.BrushSize = (double)(e.NewValue ?? 24); }
     private void CleanEraserClicked(object? sender, RoutedEventArgs e) => CleanMask.Erase = CleanEraserButton.IsChecked == true;
+    private void CleanUndoClicked(object? sender, RoutedEventArgs e) => CleanMask.Undo();
+    private void CleanRedoClicked(object? sender, RoutedEventArgs e) => CleanMask.Redo();
     private void CleanClearClicked(object? sender, RoutedEventArgs e) => CleanMask.ClearMask();
     private void CleanCompareClicked(object? sender, RoutedEventArgs e) => CleanPreviewImage.Source = CleanCompareButton.IsChecked == true ? CleanMask.Original : _cleanPreview ?? CleanMask.Original;
     private void CleanStopClicked(object? sender, RoutedEventArgs e) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); }

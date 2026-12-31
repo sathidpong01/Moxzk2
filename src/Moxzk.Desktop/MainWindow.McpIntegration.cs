@@ -289,9 +289,22 @@ public sealed partial class MainWindow
         await _automationCheckpoint;
         if (!Valid() || _automationDraftDirty) return false;
         var cache = plan.ReviewRun is null ? CreateAutomationCache() : _automationCache!;
-        var hash = await cache.SavePayloadAsync(payload, token);
-        token.ThrowIfCancellationRequested();
-        if (!Valid()) return false;
+        string hash;
+        try
+        {
+            hash = await cache.SavePayloadAsync(payload, token);
+            token.ThrowIfCancellationRequested();
+            if (!Valid())
+            {
+                if (cache != _automationCache) cache.Dispose();
+                return false;
+            }
+        }
+        catch
+        {
+            if (cache != _automationCache) cache.Dispose();
+            throw;
+        }
         if (plan.ReviewRun is null)
         {
             var recipe = plan.Recipe with { Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
@@ -323,18 +336,29 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private void AssistantDisconnectClicked(object? sender, RoutedEventArgs e)
+    private async void AssistantDisconnectClicked(object? sender, RoutedEventArgs e)
     {
         GuidedAssistantMenuButton.Flyout?.Hide();
+        if (_assistantSession is not { } session ||
+            !await ConfirmWorkspaceActionAsync("หยุดผู้ช่วยรอบนี้หรือไม่?",
+                "ปิดหน้าต่างผู้ช่วยที่แอปเปิดไว้และยกเลิกคิว Clean/Fit ที่เหลือ งานที่รับไว้แล้วจะยังอยู่", "หยุดผู้ช่วย") ||
+            _assistantSession != session) return;
         InvalidateAssistant();
         RefreshGuidedWorkflow();
-        Notify(ToastActivity.Translate, ToastKind.Information, "ตัดการเชื่อมต่อรอบนี้แล้ว", "หน้าต่างผู้ช่วยยังเปิดอยู่ แต่ส่งผลรอบเดิมเข้าโปรเจกต์ไม่ได้");
+        var stopped = await _assistantStop;
+        if (!_closed)
+            Notify(ToastActivity.Translate, stopped ? ToastKind.Information : ToastKind.Warning,
+                "ตัดการเชื่อมต่อรอบนี้แล้ว", stopped ? null : "ยืนยันโปรเซสไม่ได้ · หากหน้าต่างผู้ช่วยยังเปิดอยู่ ให้ปิดเอง");
     }
+
+    private Task<bool> _assistantStop = Task.FromResult(true);
 
     private void InvalidateAssistant()
     {
         _assistantPreparation?.Cancel();
         CancelMcpPipeline();
+        if (_assistantSession is { } session)
+            _assistantStop = Task.Run(session.Stop);
         _assistantSession = null;
         _installPlan = null;
     }
@@ -494,6 +518,7 @@ public sealed partial class MainWindow
         var launchTitle = options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว"
             : polish ? "เปิดผู้ช่วยตรวจและจัดหน้าแล้ว" : "เปิดผู้ช่วยแปลแล้ว";
         var failureTitle = polish ? "เปิดผู้ช่วยตรวจและจัดหน้าไม่สำเร็จ" : "เปิดหน้าต่างผู้ช่วยแปลไม่สำเร็จ";
+        var session = new AssistantSession(plan, options.InstallFirst);
         Process? process;
         try
         {
@@ -515,7 +540,7 @@ public sealed partial class MainWindow
         }
 
         process.Dispose();
-        _assistantSession = new(plan, options.InstallFirst);
+        _assistantSession = session;
         _ = MonitorAssistantAsync(_assistantSession);
 
         if (!string.IsNullOrWhiteSpace(prepWarning))

@@ -269,7 +269,7 @@ public sealed partial class MainWindow
         if (batch.Count < 2) return;
 
         var reply = await MeasureWorkflowAsync(() => _cloud.TranslateBatchAsync(key, route.Model, batch,
-            run.Settings.Google.Language, reference, false, route.ThinkingLevel, token,
+            run.Settings.Google.Language, reference, collectMemory: false, route.ThinkingLevel, token,
             timeout: TimeSpan.FromSeconds(run.Settings.RequestTimeoutSeconds)), elapsed => first.Timing.Google += elapsed);
         foreach (var part in reply.Pages)
         {

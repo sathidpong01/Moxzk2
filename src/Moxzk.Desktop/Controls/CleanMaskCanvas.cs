@@ -20,6 +20,44 @@ public sealed class CleanMaskCanvas : Control, IDisposable
     private Point _cursor, _previous;
     private IPointer? _pointer;
     private bool _erase;
+    private const int HistoryLimit = 30;
+    private readonly List<byte[]> _undo = [], _redo = [];
+    private bool _recordedStroke;
+    internal bool CanUndo => _undo.Count > 0;
+    internal bool CanRedo => _redo.Count > 0;
+
+    // A mask is binary. Store one bit per pixel, without retaining the BGRA overlay.
+    private byte[] Snapshot()
+    {
+        var bits = new byte[(_mask.Length + 7) / 8];
+        for (var i = 0; i < _mask.Length; i++)
+            if (_mask[i] != 0) bits[i >> 3] |= (byte)(1 << (i & 7));
+        return bits;
+    }
+
+    private void Remember()
+    {
+        if (_undo.Count == HistoryLimit) _undo.RemoveAt(0);
+        _undo.Add(Snapshot());
+        _redo.Clear();
+    }
+
+    internal void Undo() => Restore(_undo, _redo);
+    internal void Redo() => Restore(_redo, _undo);
+
+    private void Restore(List<byte[]> from, List<byte[]> to)
+    {
+        if (from.Count == 0) return;
+        _pointer?.Capture(null);
+        to.Add(Snapshot());
+        var bits = from[^1];
+        from.RemoveAt(from.Count - 1);
+        for (var i = 0; i < _mask.Length; i++)
+            SetPixel(i, (bits[i >> 3] & (1 << (i & 7))) == 0);
+        MarkAllDirty();
+        Changed();
+    }
+
     private int _dirtyTop = int.MaxValue;
     private int _dirtyBottom = -1;
     public int Revision { get; private set; }
@@ -45,9 +83,14 @@ public sealed class CleanMaskCanvas : Control, IDisposable
         _cursor = new(_width / 2.0, _height / 2.0); Revision = 0; MarkAllDirty(); InvalidateVisual();
     }
     public void ClearMask()
-    { Array.Clear(_mask); Array.Clear(_pixels); MarkAllDirty(); Changed(); }
+    {
+        if (!HasMask) return;
+        _pointer?.Capture(null);
+        Remember();
+        Array.Clear(_mask); Array.Clear(_pixels); MarkAllDirty(); Changed();
+    }
 
-    public bool AddMask(ReadOnlySpan<byte> mask)
+    public bool AddMask(ReadOnlySpan<byte> mask, bool recordHistory = true)
     {
         if (_image is null || mask.Length != _mask.Length) throw new ArgumentException("Mask must match the current Clean area.", nameof(mask));
         var changed = false;
@@ -58,7 +101,10 @@ public sealed class CleanMaskCanvas : Control, IDisposable
             for (var x = 0; x < _width; x++)
             {
                 var i = rowOffset + x;
-                if (mask[i] != 0 && _mask[i] == 0) { SetPixel(i, false); rowChanged = true; }
+                if (mask[i] == 0 || _mask[i] != 0) continue;
+                if (!changed && !rowChanged && recordHistory) Remember();
+                SetPixel(i, false);
+                rowChanged = true;
             }
             if (rowChanged) { MarkDirtyRow(y); changed = true; }
         }
@@ -114,8 +160,10 @@ public sealed class CleanMaskCanvas : Control, IDisposable
             for (var x = minX; x < maxX; x++)
             {
                 var dx = x + .5 - point.X;
-                if (dx * dx + dy * dy <= r2 && SetPixel(rowOffset + x, erase))
-                    rowChanged = true;
+                if (dx * dx + dy * dy > r2 || (_mask[rowOffset + x] != 0) != erase) continue;
+                if (!_recordedStroke) { Remember(); _recordedStroke = true; }
+                SetPixel(rowOffset + x, erase);
+                rowChanged = true;
             }
             if (rowChanged) MarkDirtyRow(y);
         }
@@ -153,6 +201,8 @@ public sealed class CleanMaskCanvas : Control, IDisposable
         if (_image is null) return;
         var p = e.GetCurrentPoint(this); var point = ToImage(p.Position);
         if (point.X < 0 || point.Y < 0 || point.X >= _width || point.Y >= _height || (!p.Properties.IsLeftButtonPressed && !p.Properties.IsRightButtonPressed)) return;
+        if (_pointer is not null) return;
+        _recordedStroke = false;
         Focus(); _pointer = e.Pointer; _pointer.Capture(this); _erase = Erase || p.Properties.IsRightButtonPressed;
         _previous = _cursor = point; Stamp(point, _erase); Changed(); e.Handled = true;
     }
@@ -181,12 +231,19 @@ public sealed class CleanMaskCanvas : Control, IDisposable
         var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
         var delta = e.Key switch { Key.Left => new Vector(-step, 0), Key.Right => new Vector(step, 0), Key.Up => new Vector(0, -step), Key.Down => new Vector(0, step), _ => default };
         if (delta != default) { _cursor += delta; _cursor = new(Math.Clamp(_cursor.X, 0, _width - 1), Math.Clamp(_cursor.Y, 0, _height - 1)); InvalidateVisual(); e.Handled = true; }
-        else if (e.Key is Key.Space or Key.Delete) { Stamp(_cursor, Erase || e.Key == Key.Delete); Changed(); e.Handled = true; }
+        else if (e.Key is Key.Space or Key.Delete && _pointer is null)
+        {
+            _recordedStroke = false;
+            Stamp(_cursor, Erase || e.Key == Key.Delete);
+            if (_recordedStroke) Changed();
+            e.Handled = true;
+        }
     }
     public void Dispose()
     {
         _pointer?.Capture(null); _pointer = null;
         _image?.Dispose(); _image = null; _overlay?.Dispose(); _overlay = null;
+        _undo.Clear(); _redo.Clear();
         _mask = []; _pixels = [];
         _width = _height = 0; _dirtyTop = int.MaxValue; _dirtyBottom = -1;
     }

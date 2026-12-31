@@ -155,16 +155,17 @@ internal static class EditorPropertyChecks
                     var linked = before.Texts[0];
                     var standalone = before.Texts[1];
                     var region = before.Regions[0];
-                    if (field == SearchField.Source)
+                    if (field is SearchField.Source or SearchField.Both)
                     {
                         region = region with { Source = Replace(before, region.Id, region.Source) };
                         standalone = standalone with { Source = Replace(before, standalone.Id, standalone.Source) };
                     }
-                    else linked = linked with { Text = Replace(before, linked.Id, linked.Text) };
+                    if (field is SearchField.Lettering or SearchField.Both)
+                        linked = linked with { Text = Replace(before, linked.Id, linked.Text) };
                     var recordSource = region.Source != before.Regions[0].Source && !string.IsNullOrWhiteSpace(linked.Text) ||
                         linked.Text != before.Texts[0].Text && !string.IsNullOrWhiteSpace(linked.Text) && !string.IsNullOrWhiteSpace(region.Source);
                     Require(after.TranslationSources.Count == (recordSource ? 1 : 0) &&
-                        (!recordSource || after.TranslationSources[linked.Id] == TranslationBasis.Stamp(before.Regions[0].Source)) &&
+                        (!recordSource || after.TranslationSources[linked.Id] == TranslationBasis.Stamp(linked.Text == before.Texts[0].Text ? before.Regions[0].Source : region.Source)) &&
                         (before with { Texts = after.Texts, Regions = after.Regions, TranslationSources = after.TranslationSources, Evidence = after.Evidence }) == after &&
                         after.Texts.SequenceEqual([linked, standalone]) && after.Regions.SequenceEqual([region]),
                         $"Replacement changed an unexpected field (query '{query}', {field}, offset {offset}).");

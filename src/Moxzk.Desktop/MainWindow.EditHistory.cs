@@ -104,8 +104,9 @@ public sealed partial class MainWindow
     {
         EditKind.Import => ($"นำเข้าภาพ {action.Count} หน้า", "IconImport"),
         EditKind.Insert => ($"แทรกภาพ {action.Count} หน้า", "IconInsertPage"),
-        EditKind.MovePage => ("ย้ายหน้า", "IconMovePage"),
-        EditKind.RemovePage => ("ลบหน้า", "IconRemovePage"),
+        EditKind.MovePage => (action.Count > 1 ? $"ย้าย {action.Count} หน้า" : "ย้ายหน้า", "IconMovePage"),
+        EditKind.RemovePage => (action.Count > 1 ? $"นำออก {action.Count} หน้า" : "ลบหน้า", "IconRemovePage"),
+        EditKind.ReplaceArtwork => ("เปลี่ยนภาพต้นฉบับ", "IconRefresh"),
         EditKind.AddRegion => ("เพิ่มกรอบต้นฉบับ", "IconAddRegion"),
         EditKind.EditRegion => ("ปรับกรอบต้นฉบับ", "IconFit"),
         EditKind.RemoveRegion => ("ลบกรอบต้นฉบับ", "IconRemoveRegion"),

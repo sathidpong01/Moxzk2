@@ -35,7 +35,7 @@ public sealed partial class MainWindow : Window
     private PageImages _images = new();
     internal long CachedArtworkBytes => _images.Bytes;
     internal bool ImagesIdle => _images.Idle;
-    private Guid[] _listedPages = [];
+    private (Guid Id, string Name, ReadOnlyMemory<byte> Artwork)[] _listedPages = [];
     private TextListEntry[] _listedTexts = [];
     private bool _refreshing;
     private bool _closed;
@@ -94,6 +94,7 @@ public sealed partial class MainWindow : Window
         Canvas.EditGestureEnded += RefreshCleanBatchState;
         Canvas.EditGestureEnded += RefreshSearchActions;
         Canvas.EditGestureEnded += RefreshLayerCommands;
+        Canvas.EditGestureEnded += RefreshPageCommands;
         Canvas.EditGestureEnded += RefreshFitState;
         DetectionImage.CandidateClicked += index =>
         {
@@ -225,9 +226,9 @@ public sealed partial class MainWindow : Window
         finally { SetImportBusy(false); }
     }
 
-    private async Task ImportFilesAsync(IReadOnlyList<IStorageFile> files, Guid? beforePageId)
+    internal async Task ImportFilesAsync(IReadOnlyList<IStorageFile> files, Guid? beforePageId)
     {
-        if (!Document.CanAddPages(files.Count)) return;
+        if (GuidedPagesLocked || !Document.CanAddPages(files.Count)) return;
         var lifetime = Document.DocumentId;
         var imported = new List<PageDocument>();
         var initial = new List<ImportedPage>();
@@ -240,7 +241,7 @@ public sealed partial class MainWindow : Window
         {
             if (files.Count == 0) StatusText.Text = "ยกเลิกนำเข้าภาพ";
             ImportProgress.IsVisible = files.Count > 0;
-            foreach (var file in files)
+            foreach (var file in files.OrderBy(f => f.Name, PageFileOrder))
             {
                 try
                 {
@@ -261,7 +262,8 @@ public sealed partial class MainWindow : Window
                     failures.Add($"{file.Name} · {FileToastDetails(ex)}");
                 }
             }
-            if (_closed || Document.DocumentId != lifetime) return;
+            if (_closed || Document.DocumentId != lifetime || GuidedPagesLocked ||
+                beforePageId is { } anchor && !Document.Pages.Any(p => p.Id == anchor)) return;
             cancellation.Token.ThrowIfCancellationRequested();
             if (files.Count > 0)
             {
@@ -337,16 +339,19 @@ public sealed partial class MainWindow : Window
         {
             ValidateColorPicker();
             RefreshStory();
-            var ids = Document.Pages.Select(p => p.Id).ToArray();
-            var reordered = !_listedPages.SequenceEqual(ids);
+            var pages = Document.Pages.Select(p => (p.Id, p.Name, p.Artwork)).ToArray();
+            var reordered = !_listedPages.SequenceEqual(pages);
             if (reordered)
             {
-                _listedPages = ids;
-                PageList.ItemsSource = Document.Pages.Select((p, i) => new PageListEntry(p.Id, p.Name,
-                    $"หน้า {i + 1}")).ToArray();
+                var current = pages.ToDictionary(p => p.Id, p => p.Artwork);
+                foreach (var old in _listedPages)
+                    if (!current.TryGetValue(old.Id, out var artworkBytes) || !old.Artwork.Equals(artworkBytes))
+                        _images.Invalidate(old.Id);
+                _listedPages = pages;
+                SetPageRows(Document.Pages.Select((p, i) => new PageListEntry(p.Id, p.Name, $"หน้า {i + 1}")).ToArray());
             }
-            PageList.SelectedItem = PageList.Items.OfType<PageListEntry>().FirstOrDefault(p => p.Id == Document.SelectedPageId);
-            PageCount.Text = $"{Document.Pages.Length} หน้า";
+            else if (Document.SelectedPageId is { } selectedId && !SelectedPageIds().Contains(selectedId))
+                PageList.SelectedItem = PageList.Items.OfType<PageListEntry>().FirstOrDefault(p => p.Id == selectedId);
             UndoButton.IsEnabled = Document.CanUndo;
             RedoButton.IsEnabled = Document.CanRedo;
             if (_failedImport is { } failed && failed.Document != Document.DocumentId) _failedImport = null;
@@ -366,7 +371,7 @@ public sealed partial class MainWindow : Window
             TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
             var region = Document.SelectedRegion;
-            var hasSelection = text is not null || region is not null;
+            var hasSelection = text is not null || region is not null || Document.HasRegionGroup;
             InspectorControls.IsVisible = Document.SelectedPage is not null;
             SelectedObjectHeader.IsVisible = SourceTextControls.IsVisible = TextStyleDivider.IsVisible = hasSelection;
             InspectorEmptyHint.IsVisible = Document.SelectedPage is not null && !hasSelection;
@@ -386,27 +391,30 @@ public sealed partial class MainWindow : Window
                 ObjectPicker.ItemsSource = entries;
             }
             var selectedIds = Document.SelectedTexts.Select(t => t.Id).ToHashSet();
-            var picked = entries.Where(item => Document.SelectedRegionId is { } selectedRegion
-                ? item.IsRegion && item.Id == selectedRegion : !item.IsRegion && selectedIds.Contains(item.Id)).ToList();
+            var picked = entries.Where(item => item.IsRegion ? Document.IsRegionSelected(item.Id) :
+                Document.SelectedRegionId is null && selectedIds.Contains(item.Id)).ToList();
             if (ObjectPicker.SelectedItems?.Count != picked.Count ||
                 ObjectPicker.SelectedItems.OfType<TextListEntry>().Any(item => !picked.Contains(item)))
                 ObjectPicker.SelectedItems = picked;
             ObjectPicker.IsEnabled = entries.Length > 0;
             EmptyLayers.IsVisible = entries.Length == 0;
-            var multiple = Document.HasMultipleTexts;
+            var multiple = Document.HasMultipleTexts || Document.HasRegionGroup;
             TypographyControls.IsEnabled = text is not null;
             TranslationText.IsEnabled = text is not null && !multiple;
             TranslationText.IsVisible = TranslationTextLabel.IsVisible = TranslationText.IsEnabled;
             FloatingDeleteButton.IsEnabled = text is not null;
-            ApplyAllButton.IsEnabled = text is not null && !multiple && CanManagePages && !Canvas.IsEditingSelection;
-            DeleteButton.IsEnabled = text is not null || region is not null;
+            ApplyAllButton.IsEnabled = text is not null && (!multiple || Document.HasCopiedStyle) && CanManagePages && !Canvas.IsEditingSelection;
+            CopyStyleButton.IsEnabled = ApplyStylePageButton.IsEnabled = ApplyStyleProjectButton.IsEnabled = !multiple;
+            PasteStyleButton.IsEnabled = Document.HasCopiedStyle;
+            DeleteButton.IsEnabled = hasSelection;
             GeometryButton.IsEnabled = SourceText.IsEnabled = !multiple && (text is not null || region is not null);
             var isPreserved = !multiple && (region ?? Document.SourceOfSelection)?.Kind == TextRegionKind.BackgroundText;
             PreservedRegionBanner.IsVisible = isPreserved;
             RestorePreservedRegionButton.IsEnabled = isPreserved;
             SourceText.Classes.Set("preserved", isPreserved);
             if (multiple) { GeometryButton.Flyout?.Hide(); ApplyAllButton.Flyout?.Hide(); }
-            var deleteLabel = multiple ? $"ลบข้อความที่เลือก {selectedIds.Count} กรอบ · เก็บกรอบต้นฉบับและชั้นแก้ภาพ · เลิกทำได้ทั้งชุด · Delete"
+            var deleteLabel = Document.HasRegionGroup ? $"ลบกรอบต้นฉบับ {picked.Count} กรอบ เก็บคำแปลไว้ · Delete"
+                : multiple ? $"ลบข้อความที่เลือก {selectedIds.Count} กรอบ · เก็บกรอบต้นฉบับและชั้นแก้ภาพ · เลิกทำได้ทั้งชุด · Delete"
                 : region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ · Delete"
                 : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ · Delete" : "ลบข้อความ · Delete";
             foreach (var button in new[] { DeleteButton, FloatingDeleteButton })
@@ -422,7 +430,13 @@ public sealed partial class MainWindow : Window
             TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ" : "ข้อความแปลที่จะแสดงบนหน้า";
             RefreshTypography();
             UpdateFloatingToolbar();
-            if (multiple)
+            if (Document.HasRegionGroup)
+            {
+                SelectedObjectName.Text = $"ต้นฉบับ {picked.Count} กรอบ";
+                ToolTip.SetTip(SelectedObjectName, "เลือกกรอบเดียวเพื่อแก้ต้นฉบับ");
+                SelectionHint.Text = "Ctrl+C คัดลอก · Ctrl+X ตัด · Ctrl+V วาง · Ctrl+D ทำสำเนา";
+            }
+            else if (multiple)
             {
                 SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ";
                 ToolTip.SetTip(SelectedObjectName, "ปรับรูปแบบ ย้าย ย่ออักษร หรือลบข้อความทั้งชุด");
@@ -513,8 +527,15 @@ public sealed partial class MainWindow : Window
 
     private void PageSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing && PageList.SelectedItem is PageListEntry page)
-        { CancelColorPicker(); CommitPendingEdits(); Document.SelectPage(page.Id); }
+        if (_refreshing) return;
+        var page = e.AddedItems.OfType<PageListEntry>().LastOrDefault() ?? PageList.SelectedItem as PageListEntry;
+        if (page is not null)
+        {
+            CancelColorPicker();
+            CommitPendingEdits();
+            Document.SelectPage(page.Id);
+        }
+        RefreshPageCommands();
     }
 
     private void ObjectSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -524,9 +545,8 @@ public sealed partial class MainWindow : Window
             var items = ObjectPicker.SelectedItems?.OfType<TextListEntry>().ToArray() ?? [];
             var added = e.AddedItems.OfType<TextListEntry>().LastOrDefault();
             Canvas.EndInteraction();
-            if (added is { IsRegion: true } region) { Canvas.RegionMode = true; Document.SelectRegion(region.Id); }
-            else if (items.FirstOrDefault() is { IsRegion: true } only && items.All(i => i.IsRegion))
-            { Canvas.RegionMode = true; Document.SelectRegion(only.Id); }
+            if (added is { IsRegion: true } || items.Length > 0 && items.All(i => i.IsRegion))
+            { Canvas.RegionMode = true; Document.SelectRegions(items.Where(i => i.IsRegion).Select(i => i.Id)); }
             else { Canvas.RegionMode = false; Document.SelectTexts(items.Where(i => !i.IsRegion).Select(i => i.Id), added?.Id); }
         }
     }
@@ -628,7 +648,7 @@ public sealed partial class MainWindow : Window
     private void RedoClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.Redo(); }
     private void DeleteClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.DeleteSelection(); }
     private void SelectClicked(object? sender, RoutedEventArgs e)
-    { Canvas.SetPaintTool(PaintTool.None); Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; if (Document.SelectedRegionId is not null) Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
+    { Canvas.SetPaintTool(PaintTool.None); Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; if (Document.SelectedRegionId is not null || Document.HasRegionGroup) Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
     private void SourceRegionClicked(object? sender, RoutedEventArgs e)
     {
         Canvas.RegionMode = true;
@@ -643,6 +663,8 @@ public sealed partial class MainWindow : Window
         StatusText.Text = "คลิกบนหน้าเพื่อวางข้อความ · Esc ยกเลิก";
     }
     private void FitClicked(object? sender, RoutedEventArgs e) => Canvas.FitPage();
+    private void ActualSizeClicked(object? sender, RoutedEventArgs e) =>
+        Canvas.ZoomAt(new Point(Canvas.Bounds.Width / 2, Canvas.Bounds.Height / 2), 1 / Canvas.Scale);
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => Canvas.ZoomAt(new Point(Canvas.Bounds.Width / 2, Canvas.Bounds.Height / 2), 1.2);
     private void ZoomOutClicked(object? sender, RoutedEventArgs e) => Canvas.ZoomAt(new Point(Canvas.Bounds.Width / 2, Canvas.Bounds.Height / 2), 1 / 1.2);
     private void InitializeZoomBar()
@@ -788,6 +810,12 @@ public sealed partial class MainWindow : Window
         if (CleanPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { CleanCancelClicked(null, e); e.Handled = true; }
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.Z or Key.Y && !CleanBrushSize.IsKeyboardFocusWithin)
+            {
+                if (e.Key == Key.Z && CleanUndoButton.IsEnabled) CleanMask.Undo();
+                if (e.Key == Key.Y && CleanRedoButton.IsEnabled) CleanMask.Redo();
+                e.Handled = true;
+            }
             return;
         }
         if (OcrPrompt.IsVisible)
@@ -830,6 +858,13 @@ public sealed partial class MainWindow : Window
             WorkspaceSurface.IsEffectivelyEnabled && FocusWorkspaceRegion(e.KeyModifiers == KeyModifiers.Shift))
         { e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F && WorkspaceSurface.IsEffectivelyEnabled) SearchClicked(null, e);
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.H && WorkspaceSurface.IsEffectivelyEnabled)
+        {
+            if (!SearchPane.IsVisible) SearchClicked(sender, e);
+            else SetInspectorDocked(true);
+            SearchReplacement.Focus();
+            SearchReplacement.SelectAll();
+        }
         else if (e.Key == Key.F3 && SearchPane.IsVisible && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
         {
             SetInspectorDocked(true);
@@ -849,6 +884,18 @@ public sealed partial class MainWindow : Window
         else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.Z ||
                  e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Y) RedoClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.D0) Canvas.FitPage();
+        else if (FocusManager?.GetFocusedElement() is TextBox || !WorkspaceSurface.IsEffectivelyEnabled) return;
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.C or Key.X or Key.V or Key.D &&
+                 (Canvas.IsKeyboardFocusWithin || ObjectPicker.IsKeyboardFocusWithin) && CanManagePages && !Canvas.IsEditingSelection)
+            FrameShortcut(e.Key);
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.D1 or Key.NumPad1) ActualSizeClicked(sender, e);
+        else if ((e.KeyModifiers == KeyModifiers.Control || e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)) &&
+                 e.Key is Key.OemPlus or Key.Add) ZoomInClicked(sender, e);
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.OemMinus or Key.Subtract) ZoomOutClicked(sender, e);
+        else if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets)
+        {
+            if (!StepBrushSize(e.Key == Key.OemCloseBrackets)) return;
+        }
         else return;
         e.Handled = true;
     }

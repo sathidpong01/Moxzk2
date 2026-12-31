@@ -10,7 +10,7 @@ namespace Moxzk.Desktop.Ocr;
 
 internal sealed class OneOcrSetupException() : OcrException(OneOcr.SetupMessage);
 
-internal static class OneOcr
+internal static partial class OneOcr
 {
     private const int MaxEncodedBytes = 32 * 1024 * 1024;
     internal const string SetupMessage = "เปิด Windows OneOCR ไม่ได้ · ติดตั้งหรืออัปเดต Snipping Tool แล้วลองใหม่ หรือเลือกตัวอ่านในเครื่อง";
@@ -36,14 +36,16 @@ internal static class OneOcr
 
         public void Dispose()
         {
-            Kill();
-            try { Process.WaitForExit(1000); }
-            catch (InvalidOperationException) { }
+            try
+            {
+                if (!Process.HasExited) Process.StandardInput.Close();
+                if (!Process.WaitForExit(1000)) { Kill(); Process.WaitForExit(1000); }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception) { Kill(); }
             finally
             {
                 Process.Dispose();
-                try { Directory.Delete(recursive: true); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                TryRemoveRuntime(Path.GetTempPath(), Directory.FullName);
             }
         }
     }
@@ -141,7 +143,11 @@ internal static class OneOcr
                 start.ArgumentList.Add(Assembly.GetEntryAssembly()?.Location ?? throw new IOException("Missing application entrypoint."));
             foreach (var key in new[] { "MOXZK_DEV_GOOGLE_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY" })
                 start.Environment.Remove(key);
-            pending = new() { Process = new Process { StartInfo = start }, Directory = Directory.CreateTempSubdirectory("moxzk-oneocr-") };
+            start.Environment["MOXZK_ONEOCR_PARENT"] = Environment.ProcessId.ToString();
+            await Task.Run(() => SweepStale(Path.GetTempPath()), deadline.Token).ConfigureAwait(false);
+            pending = new() { Process = new Process { StartInfo = start }, Directory = Directory.CreateTempSubdirectory(TempPrefix) };
+            await Task.Run(() => PrepareRuntimeAsync(pending.Directory.FullName, deadline.Token), deadline.Token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
             start.ArgumentList.Add("--oneocr-worker");
             start.ArgumentList.Add(pending.Directory.FullName);
             pending.Process.Start();
@@ -172,7 +178,7 @@ internal static class OneOcr
         JsonSerializer.Deserialize<Reply>(await input.ReadLineAsync(token).ConfigureAwait(false) ?? throw new EndOfStreamException())
         ?? throw new InvalidDataException("Missing OneOCR reply.");
 
-    internal static async Task<int> RunWorkerAsync(string directory)
+    private static async Task<int> RunEngineAsync(string directory, Task parentExited)
     {
         await using var input = Console.OpenStandardInput();
         await using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
@@ -180,7 +186,6 @@ internal static class OneOcr
         OneOcrNative engine;
         try
         {
-            await CopyRuntimeAsync(directory).ConfigureAwait(false);
             engine = new(directory);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception or EntryPointNotFoundException or BadImageFormatException)
@@ -193,8 +198,11 @@ internal static class OneOcr
         {
             await ReplyAsync(new()).ConfigureAwait(false);
             var header = new byte[4];
-            while (await input.ReadAsync(header.AsMemory(0, 1)).ConfigureAwait(false) == 1)
+            while (!parentExited.IsCompleted)
             {
+                var read = input.ReadAsync(header.AsMemory(0, 1)).AsTask();
+                if (await Task.WhenAny(read, parentExited).ConfigureAwait(false) == parentExited ||
+                    await read.ConfigureAwait(false) == 0) break;
                 await input.ReadExactlyAsync(header.AsMemory(1)).ConfigureAwait(false);
                 var size = BinaryPrimitives.ReadInt32LittleEndian(header);
                 if (size == RawBgraMagic)
@@ -240,7 +248,7 @@ internal static class OneOcr
         return 0;
     }
 
-    private static async Task CopyRuntimeAsync(string directory)
+    private static async Task<string> VerifySourceAsync(CancellationToken token)
     {
         // Read the protected package through Windows, then load a private copy
         // in the worker. WindowsApps can deny loading directly from its path.
@@ -264,11 +272,17 @@ internal static class OneOcr
         process.StartInfo.Environment.Remove("PSModulePath");
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script })
             process.StartInfo.ArgumentList.Add(arg);
+        foreach (var key in new[] { "MOXZK_DEV_GOOGLE_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY" })
+            process.StartInfo.Environment.Remove(key);
         process.Start();
-        var source = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-        await process.WaitForExitAsync().ConfigureAwait(false);
+        using var interrupt = token.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        });
+        var source = await process.StandardOutput.ReadToEndAsync(token).ConfigureAwait(false);
+        await process.WaitForExitAsync(token).ConfigureAwait(false);
         if (process.ExitCode != 0 || !Path.IsPathFullyQualified(source)) throw new IOException("Snipping Tool runtime is unavailable.");
-        foreach (var file in new[] { "oneocr.dll", "oneocr.onemodel", "onnxruntime.dll" })
-            File.Copy(Path.Combine(source, file), Path.Combine(directory, file));
+        return source;
     }
 }

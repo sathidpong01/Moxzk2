@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         public bool BrushOnRight { get; set; }
         public int Category { get; set; }
         public List<Reading> Projects { get; set; } = [];
+        public List<string> RecentProjects { get; set; } = [];
     }
 
     private WorkspaceMemory _workspace = new();
@@ -56,6 +57,9 @@ public sealed partial class MainWindow
             }
             _workspace.Projects ??= [];
             _workspace.Projects.RemoveAll(item => item is null);
+            _workspace.RecentProjects = (_workspace.RecentProjects ?? [])
+                .Where(path => !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) && ProjectFile.IsSupportedExtension(path))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList();
             RestorePlacement();
             _workspaceDelay.Tick += (_, _) => SaveWorkspace();
             Opened += (_, _) => TrackPlacement();
@@ -70,6 +74,14 @@ public sealed partial class MainWindow
             Canvas.ViewportChanged += ScheduleWorkspaceSave;
             Document.Changed += ScheduleWorkspaceSave;
             Closed += (_, _) => _workspaceDelay.Stop();
+        }
+        EmptyRecentButton.IsVisible = _workspace.RecentProjects.Count > 0;
+        foreach (var button in new[] { OpenProjectButton, EmptyRecentButton })
+        {
+            var menu = new ContextMenu { Items = { new MenuItem { Header = "โปรเจกต์ล่าสุด", IsEnabled = false } } };
+            if (button == EmptyRecentButton) menu.Placement = PlacementMode.Bottom;
+            menu.Opened += (_, _) => FillRecentProjects(menu);
+            button.ContextMenu = menu;
         }
         WorkspaceColumns.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(_workspace.LeftWidth, 160, 300));
         WorkspaceColumns.ColumnDefinitions[4].Width = new GridLength(Math.Clamp(_workspace.RightWidth, 348, 480));
@@ -210,6 +222,48 @@ public sealed partial class MainWindow
 
     private static string ReadingKey(string path) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+
+    private void RememberRecentProject(string path)
+    {
+        if (_workspaceFile is null) return;
+        var recent = _workspace.RecentProjects;
+        recent.RemoveAll(item => string.Equals(item, path, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, path);
+        if (recent.Count > 12) recent.RemoveRange(12, recent.Count - 12);
+        EmptyRecentButton.IsVisible = true;
+        ScheduleWorkspaceSave();
+    }
+
+    private void RecentProjectsClicked(object? sender, RoutedEventArgs e) =>
+        EmptyRecentButton.ContextMenu!.Open(EmptyRecentButton);
+
+    private async void FillRecentProjects(ContextMenu menu)
+    {
+        var paths = _workspace.RecentProjects.ToArray();
+        var heading = new MenuItem { Header = "โปรเจกต์ล่าสุด", IsEnabled = false };
+        menu.Items.Clear();
+        menu.Items.Add(heading);
+        var available = await Task.Run(() => paths.Where(File.Exists).ToArray());
+        if (_closed || !menu.Items.Contains(heading) || !paths.SequenceEqual(_workspace.RecentProjects)) return;
+        foreach (var path in available)
+        {
+            var item = new MenuItem { Header = Path.GetFileName(path), Tag = path };
+            ToolTip.SetTip(item, path);
+            item.Click += async (_, _) => await OpenLocalProjectAsync(path);
+            menu.Items.Add(item);
+        }
+        if (available.Length == 0) menu.Items.Add(new MenuItem { Header = "ไม่มีโปรเจกต์ที่เปิดได้", IsEnabled = false });
+        if (paths.Length == 0) return;
+        menu.Items.Add(new Separator());
+        var clear = new MenuItem { Header = "ล้างประวัติโปรเจกต์ล่าสุด" };
+        clear.Click += async (_, _) =>
+        {
+            _workspace.RecentProjects.Clear();
+            EmptyRecentButton.IsVisible = false;
+            await SaveWorkspace();
+        };
+        menu.Items.Add(clear);
+    }
 
     private void RememberReading()
     {

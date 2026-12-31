@@ -64,14 +64,21 @@ public sealed partial class MainWindow
         GpuAcceleration.Changed += GpuChanged;
         Closed += (_, _) => GpuAcceleration.Changed -= GpuChanged;
         Opened += (_, _) => { if (_applicationPreferences.GpuEnabled) RunSettingsAction(() => PrepareGpuAsync(false)); };
+        settings.RemoveStorageRequested += item => RunSettingsAction(() => RemoveStorageAsync(item),
+            Controls.ToastActivity.Settings, "ลบไฟล์ไม่สำเร็จ");
         settings.OpenStorageRequested += () => RunSettingsAction(async () =>
         {
             Directory.CreateDirectory(_translationStore.DirectoryPath);
             if (!await settings.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(_translationStore.DirectoryPath)))
                 NotifySettings(Controls.ToastActivity.Settings, Controls.ToastKind.Error, "เปิดโฟลเดอร์เก็บข้อมูลไม่สำเร็จ");
         }, Controls.ToastActivity.Settings, "เปิดโฟลเดอร์เก็บข้อมูลไม่สำเร็จ");
+        CloudProfileName.AddHandler(KeyDownEvent, GoogleProfileNameKeyDown, RoutingStrategies.Tunnel);
         _applicationSettingsWindow.KeyDown += (_, e) =>
-        { if (e.Key == Key.Escape) { CancelCloudSettingsClicked(null, new RoutedEventArgs()); e.Handled = true; } };
+        {
+            if (e.Key != Key.Escape) return;
+            if (!settings.CancelStorageConfirmation()) CancelCloudSettingsClicked(null, new RoutedEventArgs());
+            e.Handled = true;
+        };
         Closed += (_, _) => _applicationSettingsWindow.Destroy();
     }
 
@@ -87,6 +94,7 @@ public sealed partial class MainWindow
             settings.Categories.SelectedIndex = _workspace.Category;
         settings.SetModels(_cloudModels, _translationPreferences.Model);
         settings.SetBusy(false, IsProcessing);
+        RefreshStorage();
         settings.Width = Math.Clamp(ClientSize.Width * 0.76, 800, 920);
         settings.Height = Math.Clamp(ClientSize.Height * 0.78, 480, 640);
         if (!settings.IsVisible) settings.Show(this); else settings.Activate();
@@ -156,7 +164,7 @@ public sealed partial class MainWindow
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.Gpu, Controls.ToastKind.Stopped, "หยุดเตรียม GPU แล้ว", "ใช้ CPU ต่อได้"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.Gpu, Controls.ToastKind.Error, "เตรียม GPU ไม่สำเร็จ", "ใช้ CPU ต่อได้", "ตรวจไดรเวอร์และพื้นที่ว่าง แล้วลองใหม่"); }
-        finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshGpu(); SetSettingsBusy(false); } }
+        finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshGpu(); RefreshStorage(); SetSettingsBusy(false); } }
     }
 
     private async Task InstallLocalModelAsync(bool clean)
@@ -175,7 +183,7 @@ public sealed partial class MainWindow
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or CleanException or DetectionException)
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Error, "เตรียมโมเดลไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
-        finally { _settingsCancellation = null; _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); }
+        finally { _settingsCancellation = null; RefreshStorage(); SetSettingsBusy(false); }
     }
 
     private async Task InstallAutoOcrAsync()
@@ -192,7 +200,34 @@ public sealed partial class MainWindow
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ReaderInstall, Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว", "ไฟล์ที่ติดตั้งแล้วจะเก็บไว้"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException)
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ReaderInstall, Controls.ToastKind.Error, "เตรียมตัวอ่านไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
-        finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); } }
+        finally { _settingsCancellation = null; if (!_closed) { RefreshStorage(); SetSettingsBusy(false); } }
+    }
+
+    private void RefreshStorage() =>
+        RunSettingsAction(() => SettingsSurface.RefreshStorageAsync(_translationStore.DirectoryPath));
+
+    private async Task RemoveStorageAsync(StorageItem item)
+    {
+        if (IsProcessing || _settingsSaving || _settingsCancellation is not null || !SettingsSurface.IsVisible ||
+            _gpuChecking && item != StorageItem.Workflows) return;
+        _settingsSaving = true;
+        SetSettingsBusy(true);
+        try
+        {
+            var storage = new LocalStorage(_translationStore.DirectoryPath);
+            await Task.Run(() => storage.RemoveAsync(item));
+            if (!_closed)
+                CloudSettingsStatus.Text = item == StorageItem.Workflows ? "ตรวจและล้างแคชเก่าที่ลบได้แล้ว" : "ลบไฟล์แล้ว";
+        }
+        finally
+        {
+            _settingsSaving = false;
+            if (!_closed)
+            {
+                RefreshStorage();
+                SetSettingsBusy(false);
+            }
+        }
     }
 
     private void ApplyRecoveryPreferences()

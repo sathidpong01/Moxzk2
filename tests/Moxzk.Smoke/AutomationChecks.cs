@@ -44,6 +44,9 @@ internal static class AutomationChecks
             using var source = JsonDocument.Parse(prompt);
             if (source.RootElement.TryGetProperty("pages", out var batch))
             {
+                Check(!root.GetProperty("system_instruction").GetString()!.Contains("Include optional storyBible") &&
+                    !root.GetProperty("response_format").GetProperty("schema").GetProperty("properties").TryGetProperty("storyBible", out _),
+                    "A non-accumulating translation batch requested StoryBible changes.");
                 Translations++;
                 return CloudFixture.Raw(JsonSerializer.Serialize(new
                 {
@@ -117,17 +120,35 @@ internal static class AutomationChecks
             UiPump.Until(() => window.AutomationSurface.FindControl<ListBox>("JobsInput")!.ItemCount == 1);
 
             // A review run persists its editable draft and never starts network work on Open.
+            var workflows = Path.Combine(directory, "workflows");
+            var discarded = Path.Combine(workflows, $"unsaved-{window.Document.DocumentId:N}");
+            Check(Directory.Exists(discarded), "Unsaved run missing its own cache");
             page = page with { Regions = [page.Regions[0]] }; window = Open(page);
+            Check(!Directory.Exists(discarded), "Closing unsaved project leaked its cache");
             var projectPath = Path.Combine(directory, "resume.moxzk");
             var custom = recipe with { Read = StepPolicy.Review, ReadOverview = true };
-            window.Document.UpdateWorkflow(custom); UiPump.Wait(window.SaveProjectToAsync(projectPath));
+            window.Document.UpdateWorkflow(custom);
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, custom));
             Check(window.AutomationRun!.Jobs.Single().State == WorkflowJobState.Review && window.Document.Pages[0].Regions[0].Source.Length == 0,
                 "Read Review silently accepted source.");
             Frame(window.AutomationSurface, artifacts, "automation-read-review");
             window.AutomationSurface.ReviewBody.Children.OfType<TextBox>().Single().Text = "OWNER CORRECTION";
             // Saving also flushes drafts and moves the cache to the saved project identity.
+            var temporary = Path.Combine(workflows, $"unsaved-{window.Document.DocumentId:N}");
+            Check(File.Exists(Path.Combine(temporary, "run.json")), "Missing unsaved review draft");
+            // Block only the destination checkpoint. A retry must still be able to
+            // migrate the full edited draft from the original unsaved cache.
+            using (var destination = new WorkflowCache(workflows, projectPath))
+                UiPump.Wait(destination.PutAsync([17]));
+            var blockedCheckpoint = Path.Combine(Directory.GetDirectories(workflows).Single(p => p != temporary), "run.json");
+            Directory.CreateDirectory(blockedCheckpoint);
+            UiPump.Wait(window.SaveProjectToAsync(projectPath));
+            Check(File.Exists(Path.Combine(temporary, "run.json")) && File.Exists(Path.Combine(temporary, "save.pending")) &&
+                window.AutomationDraftCache!.Unsaved,
+                "Failed migration discarded the only review copy");
+            Directory.Delete(blockedCheckpoint);
             UiPump.Wait(window.SaveProjectToAsync(projectPath)); readCount = handler.Reads;
+            Check(!Directory.Exists(temporary), "Saved review left its temporary cache behind");
             UiPump.Wait(window.OpenProjectFromAsync(projectPath));
             Check(window.Document.Workflow == custom && handler.Reads == readCount && window.AutomationRun?.Jobs.Single().State == WorkflowJobState.Review,
                 "Project recipe/draft did not survive Open, or Open sent a request.");
@@ -151,6 +172,11 @@ internal static class AutomationChecks
             window = Open(page); handler.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var pending = window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe);
             UiPump.Until(() => window.AutomationRun?.Jobs[0].State == WorkflowJobState.Running);
+            Click(window, "AppSettingsButton");
+            UiPump.Until(() => window.SettingsSurface.FindControl<TextBlock>("WorkflowSize")!.Text != "กำลังคำนวณ…");
+            Check(!window.SettingsSurface.FindControl<Button>("ClearWorkflowCache")!.IsEnabled &&
+                !window.SettingsSurface.FindControl<Button>("DeleteGpu")!.IsEnabled, "A running workflow enabled cleanup.");
+            Click(window, "CancelCloudSettingsButton");
             window.Document.SelectRegion(page.Regions[0].Id); window.Document.UpdateSource("MANUAL"); handler.Hold.SetResult();
             UiPump.Wait(pending); handler.Hold = null;
             Check(window.Document.Pages[0].Regions[0].Source == "MANUAL", "Late Google response overwrote a manual edit.");
@@ -301,7 +327,7 @@ internal static class AutomationChecks
             handler.Invalid = false;
 
             // A damaged cache cannot replace accepted document content.
-            var cacheProbe = new WorkflowCache(Path.Combine(directory, "cache-probe"), projectPath);
+            using var cacheProbe = new WorkflowCache(Path.Combine(directory, "cache-probe"), projectPath);
             var hash = UiPump.Wait(cacheProbe.PutAsync(new byte[] { 1, 2, 3 }));
             var blob = Directory.EnumerateFiles(Path.Combine(directory, "cache-probe"), hash + ".blob", SearchOption.AllDirectories).Single();
             File.WriteAllBytes(blob, [9, 8, 7]);

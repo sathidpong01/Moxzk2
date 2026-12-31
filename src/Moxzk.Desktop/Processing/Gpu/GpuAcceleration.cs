@@ -116,13 +116,40 @@ internal static class GpuAcceleration
         _stderr = ""; worker.ErrorDataReceived += (_, e) => { if (e.Data is { } line && _stderr.Length < 8192) _stderr += line + "\n"; };
         worker.Start(); worker.BeginErrorReadLine(); _worker = worker;
     }
-    public static void Stop()
+    // Called on a storage worker. Keep probes and inference out until the DLLs have been removed.
+    internal static void WithWorkerStopped(Action delete, bool removingAddon = false)
+    {
+        if (!Gate.Wait(0)) throw new IOException("GPU กำลังทำงาน");
+        try
+        {
+            Stop(waitForExit: true);
+            delete();
+        }
+        finally
+        {
+            try
+            {
+                if (removingAddon)
+                    Publish(Status with { Ready = false, Installed = GpuAddon.Installed, Checking = false,
+                        Message = "ใช้ CPU · ตรวจชุด GPU อีกครั้งหากต้องการเปิดใช้" });
+            }
+            finally { Gate.Release(); }
+        }
+    }
+
+    public static void Stop() => Stop(waitForExit: false);
+
+    private static void Stop(bool waitForExit)
     {
         LastUsedGpu = false;
         var worker = Interlocked.Exchange(ref _worker, null);
         if (worker is null) return;
-        try { if (!worker.HasExited) worker.Kill(true); }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        try
+        {
+            if (!worker.HasExited) worker.Kill(true);
+            if (waitForExit && !worker.WaitForExit(5000)) throw new IOException("รอโปรเซส GPU ปิดไม่สำเร็จ");
+        }
+        catch (Exception ex) when (!waitForExit && ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         finally { worker.Dispose(); }
     }
     private static void Validate(GpuRequest request, GpuReply reply)

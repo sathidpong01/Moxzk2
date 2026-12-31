@@ -30,8 +30,7 @@ public sealed class DetectionPreview : Control, IDisposable
     public void SetPage(PageDocument page)
     {
         Dispose();
-        using var input = Imaging.SkiaBuffers.OpenReadStream(page.Artwork);
-        _image = new Bitmap(input); _existing = page.Regions;
+        _image = Imaging.ImageImport.DecodeArtwork(page); _existing = page.Regions;
         InvalidateVisual();
     }
 

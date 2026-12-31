@@ -51,13 +51,23 @@ internal sealed class RecoverySession : IAsyncDisposable
             try
             {
                 if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)) continue;
-                using var lease = new FileStream(Path.Combine(directory, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                var lockPath = Path.Combine(directory, "session.lock");
+                if (new FileInfo(lockPath).LinkTarget is not null) continue;
+                using var lease = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                if (!Directory.EnumerateFileSystemEntries(directory).Any(path => path != lockPath))
+                {
+                    lease.Dispose();
+                    File.Delete(lockPath);
+                    Directory.Delete(directory);
+                    continue;
+                }
                 entries.AddRange(Directory.EnumerateFiles(directory, "*")
                     .Where(ProjectFile.IsSupportedExtension)
                     .Select(path => new FileInfo(path))
                     .Where(file => !file.Attributes.HasFlag(FileAttributes.ReparsePoint)).Select(file => new RecoveryEntry(id, file.Name, file.LastWriteTimeUtc, file.Length)));
             }
             catch (IOException) { /* Leave unavailable sessions intact. */ }
+            catch (UnauthorizedAccessException) { /* Another account may own the session. */ }
         }
         return [.. entries.OrderByDescending(entry => entry.UpdatedUtc)];
     }

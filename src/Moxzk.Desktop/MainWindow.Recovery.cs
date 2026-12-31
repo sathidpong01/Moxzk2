@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
 
 namespace Moxzk.Desktop;
@@ -21,20 +22,21 @@ public sealed partial class MainWindow
     {
         _recoveryRoot = root is null ? null : Path.GetFullPath(root);
         RecoveryButton.IsVisible = root is not null;
-        if (root is null) return;
-        _recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_applicationPreferences.RecoverySeconds) };
-        _recoveryTimer.Tick += async (_, _) => await CheckpointRecoveryAsync();
-        Document.Changed += RecoveryDocumentChanged;
         Opened += async (_, _) =>
         {
-            if (_applicationPreferences.RecoveryEnabled) _recoveryTimer.Start();
+            if (_applicationPreferences.RecoveryEnabled) _recoveryTimer?.Start();
             if (PendingOpen is { } pending)
             {
                 PendingOpen = null;
                 await OpenStartupProjectAsync(pending);
             }
-            if (_projectPath is null) await ShowRecoveryListAsync(automatic: true);
+            else if (PendingImages.Length > 0) await ImportStartupImagesAsync(PendingImages);
+            if (root is not null && _projectPath is null) await ShowRecoveryListAsync(automatic: true);
         };
+        if (root is null) return;
+        _recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_applicationPreferences.RecoverySeconds) };
+        _recoveryTimer.Tick += async (_, _) => await CheckpointRecoveryAsync();
+        Document.Changed += RecoveryDocumentChanged;
         Closed += (_, _) => { _recoveryTimer.Stop(); Document.Changed -= RecoveryDocumentChanged; };
     }
 
@@ -45,7 +47,9 @@ public sealed partial class MainWindow
         if (_recoveryWrite is { IsCompleted: false }) return _recoveryWrite;
         if (_recoveryRoot is null || _closed || _fileOperation || _importing || !Document.IsDirty) return Task.CompletedTask;
         var snapshot = Document.CaptureSnapshot(commitEdit: false);
-        if (_lastRecoverySnapshot is { } previous && snapshot.DocumentId == previous.DocumentId && snapshot.Pages == previous.Pages && snapshot.Story == previous.Story && snapshot.Workflow == previous.Workflow)
+        if (_lastRecoverySnapshot is { } previous && snapshot.DocumentId == previous.DocumentId &&
+            snapshot.Pages == previous.Pages && snapshot.Story == previous.Story &&
+            snapshot.Workflow == previous.Workflow && snapshot.Dialogue == previous.Dialogue)
             return Task.CompletedTask;
         try
         {
@@ -64,15 +68,17 @@ public sealed partial class MainWindow
             if (_recoverySession != session || _closed || Document.DocumentId != snapshot.DocumentId) return;
             _lastRecoverySnapshot = snapshot;
             _recoveryToastReported = false;
-            StatusText.Text = "เก็บสำเนากู้คืนอัตโนมัติแล้ว · Ctrl+S เพื่อบันทึกโปรเจกต์";
+            if (!CanvasToolActive) StatusText.Text = "เก็บสำเนากู้คืนอัตโนมัติแล้ว · Ctrl+S เพื่อบันทึกโปรเจกต์";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { if (!_closed && _recoverySession == session) ShowRecoveryWriteError(ex); }
     }
 
+    private bool CanvasToolActive => Canvas.AddMode || Canvas.RegionMode || Canvas.PaintMode != PaintTool.None || Canvas.GestureActive;
+
     private void ShowRecoveryWriteError(Exception error)
     {
-        StatusText.Text = "เก็บสำเนากู้คืนไม่สำเร็จ · Ctrl+S เพื่อบันทึกโปรเจกต์";
+        if (!CanvasToolActive) StatusText.Text = "เก็บสำเนากู้คืนไม่สำเร็จ · Ctrl+S เพื่อบันทึกโปรเจกต์";
         if (_recoveryToastReported) return;
         _recoveryToastReported = true;
         Notify(Controls.ToastActivity.Recovery, Controls.ToastKind.Error, "เก็บสำเนากู้คืนไม่สำเร็จ",

@@ -239,7 +239,7 @@
             <Button Name="NewProjectButton" Classes="icon" ToolTip.Tip="โปรเจกต์ใหม่ · Ctrl+N" AutomationProperties.Name="โปรเจกต์ใหม่" Click="NewProjectClicked">
               <ui:EditorIcon Data="{StaticResource IconNew}" />
             </Button>
-            <Button Name="OpenProjectButton" Classes="icon" ToolTip.Tip="เปิดโปรเจกต์ · Ctrl+Shift+O" AutomationProperties.Name="เปิดโปรเจกต์" Click="OpenProjectClicked">
+            <Button Name="OpenProjectButton" Classes="icon" ToolTip.Tip="เปิดโปรเจกต์ · Ctrl+Shift+O · คลิกขวาดูโปรเจกต์ล่าสุด" AutomationProperties.Name="เปิดโปรเจกต์" Click="OpenProjectClicked">
               <ui:EditorIcon Data="{StaticResource IconOpen}" />
             </Button>
             <Button Name="RecoveryButton" Classes="icon" IsVisible="False" Click="RecoveryClicked" ToolTip.Tip="กู้คืนงานที่ยังไม่บันทึก" AutomationProperties.Name="กู้คืนงานที่ยังไม่บันทึก"><ui:EditorIcon Data="{StaticResource IconRetry}" /></Button>
@@ -259,10 +259,17 @@
             <Button Name="ExportButton" Classes="icon" ToolTip.Tip="ส่งออกภาพ" AutomationProperties.Name="ส่งออกภาพ">
               <Button.Flyout>
                 <MenuFlyout>
-                  <MenuItem Name="ExportCurrentMenuItem" Header="หน้านี้ · PNG / WebP" Click="ExportCurrentClicked" />
+                  <MenuItem Name="ExportCurrentMenuItem" Header="หน้านี้ · PNG / WebP / JPEG" Click="ExportCurrentClicked" />
                   <MenuItem Name="ExportReadyMenuItem" Header="เฉพาะหน้าที่พร้อม · ZIP" IsVisible="False" Click="ExportReadyClicked" />
                   <MenuItem Name="ExportAllMenuItem" Header="ทุกหน้า · PNG · ZIP" Click="ExportAllClicked" />
                   <MenuItem Name="ExportAllWebpMenuItem" Header="ทุกหน้า · WebP · ZIP" Click="ExportAllWebpClicked" />
+                  <MenuItem Name="ExportAllJpegMenuItem" Header="ทุกหน้า · JPEG · ZIP" Click="ExportAllJpegClicked" />
+                  <MenuItem Name="ExportFolderMenuItem" Header="ทุกหน้า · ส่งออกไปยังโฟลเดอร์…">
+                    <MenuItem Name="ExportFolderPng" Header="PNG" Tag="Png" Click="ExportFolderClicked" />
+                    <MenuItem Name="ExportFolderWebp" Header="WebP" Tag="Webp" Click="ExportFolderClicked" />
+                    <MenuItem Name="ExportFolderJpeg" Header="JPEG" Tag="Jpeg" Click="ExportFolderClicked" />
+                  </MenuItem>
+                  <MenuItem Name="ExportQualityMenuItem" Header="คุณภาพ WebP / JPEG · 92…" Click="ExportQualityClicked" />
                 </MenuFlyout>
               </Button.Flyout>
               <ui:EditorIcon Data="{StaticResource IconExport}" />
@@ -284,7 +291,7 @@
                     <TextBlock Text="เมื่อรอตรวจ ให้แก้กรอบบนภาพ แล้วเลือกยืนยันหน้านี้หรือยืนยันทั้งชุดจากแถบงาน" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เมื่อหยุดตรวจการอ่าน/แปล/ลบข้อความบนภาพ/ปรับให้พอดี ให้แก้ร่างด้านขวา แล้วยืนยันหน้านี้หรือยืนยันแล้วไปต่อ · Ctrl+S เก็บงานและร่างไว้เปิดต่อโดยไม่ส่งคำขอเอง · พักงานหยุดประมวลผล จบรอบนี้เก็บงานที่ใช้แล้ว" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เลือกทำขั้นเดียวจากแถบงาน หรือคลิกขวาบนกรอบเพื่อทำเฉพาะกรอบนั้น" TextWrapping="Wrap" Classes="meta" />
-                    <TextBlock Text="แก้ต้นฉบับ คำแปล และรูปแบบข้อความที่แผงขวา · ใช้เก็บรอยภาพใต้รูปแบบข้อความเพื่อทาสีทับรอยที่ Clean เหลือไว้ · ส่งออกหน้านี้เป็น PNG/WebP หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
+                    <TextBlock Text="แก้ต้นฉบับ คำแปล และรูปแบบข้อความที่แผงขวา · ใช้เก็บรอยภาพใต้รูปแบบข้อความเพื่อทาสีทับรอยที่ Clean เหลือไว้ · ส่งออก PNG/WebP/JPEG ได้ทีละหน้า หรือทั้งเรื่องเป็น ZIP หรือโฟลเดอร์" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="คีย์ลัด" Theme="{DynamicResource TitleTextBlock}" Classes="H6" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
                       <TextBlock Grid.Row="0" Text="โปรเจกต์ใหม่" /><TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+N" Classes="meta" />
@@ -301,6 +308,9 @@
                       <TextBlock Grid.Row="11" Text="ลบสิ่งที่เลือก / ทั้งชุดข้อความ" /><TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
                       <TextBlock Grid.Row="12" Text="แปรง / ดูดสี / ยางลบบนภาพ" /><TextBlock Grid.Row="12" Grid.Column="1" Text="B / I / E" Classes="meta" />
                     </Grid>
+                    <TextBlock Text="Ctrl+C คัดลอกกรอบ · Ctrl+X ตัด · Ctrl+V วาง · Ctrl+D ทำสำเนา · ใช้บนภาพหรือรายการชั้น" TextWrapping="Wrap" Classes="meta" />
+                    <TextBlock Text="ลากวงกลมเหนือกรอบข้อความเพื่อหมุน · Shift ล็อกทีละ 15° · Esc ยกเลิก" TextWrapping="Wrap" Classes="meta" />
+                    <TextBlock Text="Ctrl+1 ขนาดจริง · Ctrl++ ขยาย · Ctrl+- ย่อ · [ ลดขนาดแปรง · ] เพิ่มขนาดแปรง" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="F6 / Shift+F6 · สลับรายการหน้า แถบงาน Canvas และแผงเครื่องมือ"
                                TextWrapping="Wrap" Classes="Tertiary" />
                     <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
@@ -328,9 +338,12 @@
                 PointerEntered="PagesPreviewPointerEntered" PointerExited="PagesPreviewPointerExited">
           <Grid RowDefinitions="Auto,*,Auto">
             <Border BorderBrush="{DynamicResource SemiColorBorder}" BorderThickness="0,0,0,1" Padding="4,0,0,5" Margin="0,0,0,6">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
                 <TextBlock Name="PageCount" Text="0 หน้า" Classes="section" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Button Name="AddPagesButton" Classes="icon" ToolTip.Tip="เพิ่มภาพต่อท้ายโปรเจกต์ · Ctrl+O" AutomationProperties.Name="เพิ่มภาพต่อท้ายโปรเจกต์ · Ctrl+O" Click="ImportClicked" Grid.Column="1">
+                <Button Grid.Column="1" Name="ReplaceArtworkButton" Classes="icon" Click="ReplaceArtworkClicked" ToolTip.Tip="เปลี่ยนภาพต้นฉบับของหน้าที่เลือก" AutomationProperties.Name="เปลี่ยนภาพต้นฉบับ">
+                  <ui:EditorIcon Data="{StaticResource IconRefresh}" />
+                </Button>
+                <Button Name="AddPagesButton" Classes="icon" ToolTip.Tip="เพิ่มภาพต่อท้ายโปรเจกต์ · Ctrl+O" AutomationProperties.Name="เพิ่มภาพต่อท้ายโปรเจกต์ · Ctrl+O" Click="ImportClicked" Grid.Column="2">
                   <ui:EditorIcon Data="{StaticResource IconImport}" />
                 </Button>
               </Grid>
@@ -340,9 +353,9 @@
               <Grid.Resources>
                 <x:Double x:Key="PageThumbnailHeight">128</x:Double>
               </Grid.Resources>
-              <ListBox Name="PageList" Focusable="True" SelectionChanged="PageSelectionChanged" Background="Transparent" Padding="0"
+              <ListBox Name="PageList" SelectionMode="Multiple" Focusable="True" SelectionChanged="PageSelectionChanged" Background="Transparent" Padding="0"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="หน้าในโปรเจกต์"
-                       ToolTip.Tip="ลากไฟล์ภาพมาวางระหว่างหน้า หรือลากภาพย่อเพื่อย้ายหน้า">
+                       ToolTip.Tip="Ctrl หรือ Shift เพื่อเลือกหลายหน้า · ลากภาพย่อเพื่อย้าย · วางภาพหรือโฟลเดอร์เพื่อแทรก">
                 <ListBox.ItemsPanel>
                   <ItemsPanelTemplate>
                     <VirtualizingStackPanel />
@@ -593,7 +606,13 @@
                 <ProgressBar Grid.Row="3" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,0,4,0" AutomationProperties.Name="ความคืบหน้าการทำงานกับไฟล์" />
               </Grid>
             </Border>
-            <Grid Grid.Row="1" Name="CanvasWorkspace" ClipToBounds="True">
+            <Grid Grid.Row="1" Name="CanvasWorkspace" ClipToBounds="True" Background="Transparent" DragDrop.AllowDrop="True">
+              <Border Name="CanvasDropIndicator" ZIndex="100" IsVisible="False" IsHitTestVisible="False" Margin="5"
+                      CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource SemiColorPrimary}">
+                <Border Classes="panel" Padding="14,7" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,54,12,12">
+                  <TextBlock Name="CanvasDropHint" />
+                </Border>
+              </Border>
                   <ui:PageCanvas Name="Canvas">
                     <ui:PageCanvas.ContextMenu>
                       <ContextMenu>
@@ -626,7 +645,9 @@
                     <TextBlock Grid.Column="2" Text="Ctrl+Shift+O" Classes="meta" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
-                <TextBlock Text="หรือลากภาพมาวาง" Classes="Tertiary" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                <Button Name="EmptyRecentButton" Classes="start-action" Click="RecentProjectsClicked" IsVisible="False"
+                        IsEnabled="{Binding #OpenProjectButton.IsEnabled}" Content="โปรเจกต์ล่าสุด" />
+                <TextBlock Text="หรือลากภาพ โฟลเดอร์ หรือโปรเจกต์มาวาง" Classes="Tertiary" HorizontalAlignment="Center" Margin="0,4,0,0" />
               </StackPanel>
               <Canvas>
                 <Border Name="FloatingToolbar" Classes="panel" CornerRadius="{DynamicResource WorkspaceGroupRadius}" BorderBrush="{DynamicResource WorkspaceRule}" IsVisible="False" Padding="4"
@@ -702,7 +723,7 @@
                   <StackPanel Width="256" Margin="6,0,6,6" Spacing="6" IsVisible="{Binding #BrushOptions.IsChecked}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <ToggleButton Classes="icon" Tag="Brush" Click="PaintToolClicked" IsChecked="{Binding #PaintBrushButton.IsChecked, Mode=OneWay}"
-                                    ToolTip.Tip="แปรงทาสี · B" AutomationProperties.Name="แปรงทาสี">
+                                    ToolTip.Tip="แปรงทาสี · B · [ ลดขนาด · ] เพิ่มขนาด" AutomationProperties.Name="แปรงทาสี">
                         <ui:EditorIcon Data="{StaticResource IconPaintBrush}" />
                       </ToggleButton>
                       <ToggleButton Classes="icon" Tag="Eraser" Click="PaintToolClicked" IsChecked="{Binding #PaintEraserButton.IsChecked, Mode=OneWay}"
@@ -743,11 +764,13 @@
               </Border>
               <Border Name="ZoomBar" Classes="panel" Padding="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12">
                 <StackPanel Orientation="Horizontal" Spacing="2">
-                  <Button Name="ZoomOutButton" Classes="icon" ToolTip.Tip="ย่อ" AutomationProperties.Name="ย่อ" Click="ZoomOutClicked">
+                  <Button Name="ZoomOutButton" Classes="icon" ToolTip.Tip="ย่อ · Ctrl+-" AutomationProperties.Name="ย่อ" Click="ZoomOutClicked">
                     <ui:EditorIcon Data="{StaticResource IconMinus}" />
                   </Button>
-                  <TextBlock Name="ZoomLabel" Text="—" MinWidth="56" FontSize="12" TextAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="100% คือขนาดภาพต้นฉบับ" />
-                  <Button Name="ZoomInButton" Classes="icon" ToolTip.Tip="ขยาย" AutomationProperties.Name="ขยาย" Click="ZoomInClicked">
+                  <Button Name="ActualSizeButton" Padding="4,0" ToolTip.Tip="ขนาดจริง 100% · Ctrl+1" AutomationProperties.Name="ขนาดจริง 100%" Click="ActualSizeClicked">
+                    <TextBlock Name="ZoomLabel" Text="—" MinWidth="48" FontSize="12" TextAlignment="Center" VerticalAlignment="Center" />
+                  </Button>
+                  <Button Name="ZoomInButton" Classes="icon" ToolTip.Tip="ขยาย · Ctrl++" AutomationProperties.Name="ขยาย" Click="ZoomInClicked">
                     <ui:EditorIcon Data="{StaticResource IconPlus}" />
                   </Button>
                   <Border Classes="separator" />
@@ -775,7 +798,7 @@
           <Grid RowDefinitions="Auto,Auto,*">
             <StackPanel Name="EditorTools" Orientation="Horizontal" Spacing="3" Margin="0,0,0,10" AutomationProperties.Name="เครื่องมือแก้ไขหน้า">
               <Button Name="SelectTool" Classes="icon"
-                      ToolTip.Tip="เลือกและย้าย · V · ลากมุมขวาล่างเพื่อปรับขนาดกรอบและตัวอักษร · Esc ยกเลิกการลาก · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า"
+                      ToolTip.Tip="เลือกและย้าย · V · ลากวงกลมเหนือกรอบเพื่อหมุน · Shift ล็อกทีละ 15° · ลากมุมขวาล่างเพื่อปรับขนาดกรอบและตัวอักษร · Esc ยกเลิกการลาก · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า"
                       AutomationProperties.Name="เลือกและย้าย · V"
                       AutomationProperties.HelpText="ลากพื้นที่ว่างเพื่อเลือกหลายกรอบ ลากกรอบที่เลือกเพื่อย้ายทั้งชุด ใช้ลูกศรขยับ"
                       Click="SelectClicked">
@@ -853,12 +876,14 @@
                         </Button.Flyout>
                         <ui:EditorIcon Data="{StaticResource IconDetect}" />
                       </Button>
-                      <Button Name="ApplyAllButton" Classes="icon" ToolTip.Tip="ใช้รูปแบบข้อความที่เลือก · เลือกหน้านี้หรือทั้งโปรเจกต์" AutomationProperties.Name="ใช้รูปแบบข้อความที่เลือก" IsEnabled="False">
+                      <Button Name="ApplyAllButton" Classes="icon" ToolTip.Tip="คัดลอกหรือวางรูปแบบ · เฉพาะกรอบที่เลือก หน้านี้ หรือทั้งโปรเจกต์" AutomationProperties.Name="ใช้รูปแบบข้อความที่เลือก" IsEnabled="False">
                         <Button.Flyout>
                           <Flyout>
                             <StackPanel Spacing="10" Width="250">
                               <TextBlock Text="ใช้รูปแบบข้อความที่เลือก" Classes="section" />
                               <TextBlock Text="ฟอนต์ ขนาด สี เส้นขอบ ตัวหนา ตัวเอียง ขีดเส้นใต้ การจัดแนว และระยะบรรทัด" TextWrapping="Wrap" />
+                              <Button Name="CopyStyleButton" Content="คัดลอกรูปแบบ" Click="CopyStyleClicked" />
+                              <Button Name="PasteStyleButton" Content="วางรูปแบบเฉพาะกรอบที่เลือก" Click="PasteStyleClicked" />
                               <Button Name="ApplyStylePageButton" Content="ทุกข้อความในหน้านี้" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับหน้านี้" />
                               <Button Name="ApplyStyleProjectButton" Content="ทุกข้อความในโปรเจกต์" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับทั้งโปรเจกต์" />
                               <TextBlock Text="ตรวจข้อความล้นหลังใช้รูปแบบ · Ctrl+Z ย้อนทั้งชุด" TextWrapping="Wrap" Classes="meta" />
@@ -996,7 +1021,7 @@
                       </ToggleButton>
                       <StackPanel Name="PaintControls" IsEnabled="False" Spacing="7">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                          <ToggleButton Name="PaintBrushButton" Classes="icon" Click="PaintToolClicked" Tag="Brush" ToolTip.Tip="แปรงทาสี · B" AutomationProperties.Name="แปรงทาสี · B">
+                          <ToggleButton Name="PaintBrushButton" Classes="icon" Click="PaintToolClicked" Tag="Brush" ToolTip.Tip="แปรงทาสี · B · [ ลดขนาด · ] เพิ่มขนาด" AutomationProperties.Name="แปรงทาสี · B">
                             <ui:EditorIcon Data="{StaticResource IconPaintBrush}" />
                           </ToggleButton>
                           <Button Name="PaintColorButton" Classes="icon" Tag="Brush" Click="ColorPickerClicked" />
@@ -1045,7 +1070,7 @@
                   <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" TextTrimming="CharacterEllipsis" />
                   <TextBlock Name="LayersPreservedSummary" IsVisible="False" Classes="meta" TextWrapping="Wrap" />
                 </StackPanel>
-                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" ToolTip.Tip="Ctrl+คลิกเพิ่ม/เอาข้อความออก · Shift+คลิกเลือกช่วง · Delete ลบสิ่งที่เลือก · ต้นฉบับเลือกทีละกรอบ" AutomationProperties.Name="กรอบต้นฉบับและข้อความในหน้านี้ · Ctrl หรือ Shift เพื่อเลือกหลายข้อความ · Delete เพื่อลบสิ่งที่เลือก">
+                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" ToolTip.Tip="Ctrl+คลิกเพิ่ม/เอาออก · Shift+คลิกเลือกช่วงชนิดเดียวกัน · Ctrl+C คัดลอก · Ctrl+X ตัด · Ctrl+V วาง · Ctrl+D ทำสำเนา · Delete ลบ" AutomationProperties.Name="กรอบต้นฉบับและข้อความในหน้านี้ · Ctrl หรือ Shift เพื่อเลือกหลายกรอบชนิดเดียวกัน · Delete เพื่อลบสิ่งที่เลือก">
                   <ListBox.Styles>
                     <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
                   </ListBox.Styles>
@@ -1078,26 +1103,31 @@
                       <ui:EditorIcon Data="{StaticResource IconChevronsDown}" />
                     </Button>
                   </StackPanel>
-                  <TextBlock Text="ชั้นบนอยู่ด้านหน้า" Classes="meta" ToolTip.Tip="Ctrl หรือ Shift เพื่อเลือกหลายข้อความ · กรอบต้นฉบับคงลำดับเดิม" />
+                  <TextBlock Text="ชั้นบนอยู่ด้านหน้า" Classes="meta" ToolTip.Tip="Ctrl หรือ Shift เพื่อเลือกหลายกรอบชนิดเดียวกัน · กรอบต้นฉบับคงลำดับเดิม" />
                 </StackPanel>
               </Grid>
               <Grid Name="SearchPane" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" Margin="0,0,4,0">
                 <StackPanel Spacing="8">
                   <TextBlock Text="ค้นหาและแทนที่" Classes="section" TextTrimming="CharacterEllipsis" Margin="6,4,0,4" />
-                  <TextBox Name="SearchQuery" PlaceholderText="ค้นหาทั้งโปรเจกต์" MaxLength="2000" TextChanged="SearchOptionsChanged" AutomationProperties.Name="คำค้นหา" />
+                  <TextBox Name="SearchQuery" PlaceholderText="ค้นหา · Ctrl+F" MaxLength="2000" TextChanged="SearchOptionsChanged" AutomationProperties.Name="คำค้นหา" />
                   <ComboBox Name="SearchFieldInput" SelectedIndex="1" HorizontalAlignment="Stretch" SelectionChanged="SearchOptionsChanged" AutomationProperties.Name="ค้นใน">
                     <ComboBoxItem Content="ต้นฉบับ" />
                     <ComboBoxItem Content="ข้อความบนหน้า" />
+                    <ComboBoxItem Content="ต้นฉบับและข้อความบนหน้า" />
+                  </ComboBox>
+                  <ComboBox Name="SearchScopeInput" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="SearchOptionsChanged" AutomationProperties.Name="ขอบเขตการค้นหาและแทนที่">
+                    <ComboBoxItem Content="ทั้งโปรเจกต์" />
+                    <ComboBoxItem Content="หน้าปัจจุบัน" />
                   </ComboBox>
                   <CheckBox Name="SearchMatchCase" Content="ตรงตัวพิมพ์เล็ก–ใหญ่" IsCheckedChanged="SearchOptionsChanged" />
-                  <TextBox Name="SearchReplacement" PlaceholderText="แทนที่ด้วย" MaxLength="2000" TextChanged="SearchReplacementChanged" AutomationProperties.Name="ข้อความแทนที่" />
+                  <TextBox Name="SearchReplacement" PlaceholderText="แทนที่ด้วย · Ctrl+H" MaxLength="2000" TextChanged="SearchReplacementChanged" AutomationProperties.Name="ข้อความแทนที่" />
                   <Button Name="ReplaceNextButton" Content="แทนที่แล้วไปต่อ" Click="ReplaceNextClicked" IsEnabled="False"
                           ToolTip.Tip="แทนที่เฉพาะคำที่เลือก แล้วไปคำถัดไป" />
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Name="ReplaceOneButton" Classes="icon" Click="ReplaceOneClicked" IsEnabled="False" ToolTip.Tip="แทนที่ทุกจุดในกรอบที่เลือก · เลิกทำได้ในครั้งเดียว" AutomationProperties.Name="แทนที่ในกรอบที่เลือก">
                       <ui:EditorIcon Data="{StaticResource IconArrowRight}" />
                     </Button>
-                    <Button Name="ReplaceAllButton" Classes="icon" Click="ReplaceAllClicked" IsEnabled="False" ToolTip.Tip="แทนที่ทั้งหมดในโปรเจกต์ · รวมผลที่ไม่แสดง · เลิกทำได้ทั้งชุด" AutomationProperties.Name="แทนที่ทั้งหมด">
+                    <Button Name="ReplaceAllButton" Classes="icon" Click="ReplaceAllClicked" IsEnabled="False" ToolTip.Tip="แทนที่ทั้งหมดในขอบเขตที่เลือก · รวมผลที่ไม่แสดง · เลิกทำได้ทั้งชุด" AutomationProperties.Name="แทนที่ทั้งหมด">
                       <ui:EditorIcon Data="{StaticResource IconLayers}" />
                     </Button>
                     <Button Name="SearchPreviousButton" Classes="icon" Click="SearchPreviousClicked" IsEnabled="False" ToolTip.Tip="ผลก่อนหน้า · Shift+F3" AutomationProperties.Name="ผลก่อนหน้า">
@@ -1109,7 +1139,7 @@
                   </StackPanel>
                 </StackPanel>
                 <TextBlock Grid.Row="1" Name="SearchStatus" Text="พิมพ์คำหรือข้อความที่ต้องการค้นหา" Classes="meta" TextWrapping="Wrap" Margin="6,8" />
-                <ListBox Grid.Row="2" Name="SearchResultsList" Background="Transparent" SelectionChanged="SearchResultSelected" AutomationProperties.Name="ผลค้นหาทั้งโปรเจกต์">
+                <ListBox Grid.Row="2" Name="SearchResultsList" Background="Transparent" SelectionChanged="SearchResultSelected" AutomationProperties.Name="ผลค้นหาในขอบเขตที่เลือก">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="editing:TextMatch">
                       <StackPanel Spacing="4" Margin="2,5">
@@ -1119,7 +1149,7 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Grid.Row="3" Text="เลือกผลเพื่อไปยังกรอบ · เปิดคุณสมบัติเพื่อแก้ไข · Ctrl+Z ย้อนการแทนที่" Classes="meta" TextWrapping="Wrap" Margin="6,8" />
+                <TextBlock Grid.Row="3" Name="SearchHint" Classes="meta" TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" Margin="6,8" />
               </Grid>
               <ScrollViewer Name="StoryPane" IsVisible="False" HorizontalScrollBarVisibility="Disabled" Margin="0,0,4,0" Padding="6,0,8,12">
                 <StackPanel Spacing="8">
@@ -1143,6 +1173,40 @@
                     <Button Grid.Column="1" Name="RemoveMemoryButton" Classes="icon" Click="RemoveMemoryClicked" ToolTip.Tip="ลบสรุปหน้านี้ · Undo ได้" AutomationProperties.Name="ลบบริบทสะสมหน้านี้"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
                   </Grid>
                   <TextBox Name="AutomaticMemoryText" Classes="editor-field" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="280" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="บริบทที่ AI สะสม" />
+                  <TextBlock Classes="section" Text="ข้อมูลเรื่องที่ AI จดจำ · StoryBible" Margin="0,8,0,0" TextWrapping="Wrap" />
+                  <TextBlock Classes="field-label" Text="ฉากและโครงเรื่อง" />
+                  <TextBox Name="BibleSetting" Classes="editor-field" MinHeight="76" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1600" IsUndoEnabled="False" TextChanging="BibleSettingChanged" AutomationProperties.Name="ฉากและโครงเรื่อง" />
+                  <TextBlock Name="BibleBudget" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Classes="field-label" Text="ตัวละคร" />
+                  <ComboBox Name="BibleCharacters" HorizontalAlignment="Stretch" PlaceholderText="เพิ่มตัวละคร" SelectionChanged="BibleCharacterSelected" AutomationProperties.Name="เลือกตัวละคร" />
+                  <TextBlock Classes="field-label" Text="ชื่อ" />
+                  <TextBox Name="BibleName" MaxLength="100" TextWrapping="Wrap" AcceptsReturn="False" TextChanging="CharacterDraftChanged" AutomationProperties.Name="ชื่อ" />
+                  <TextBlock Classes="field-label" Text="ชื่ออื่น · หนึ่งชื่อต่อบรรทัด" />
+                  <TextBox Name="BibleAliases" MaxLength="660" TextWrapping="Wrap" AcceptsReturn="True" TextChanging="CharacterDraftChanged" AutomationProperties.Name="ชื่ออื่น · หนึ่งชื่อต่อบรรทัด" />
+                  <TextBlock Classes="field-label" Text="เพศ" />
+                  <TextBox Name="BibleGender" MaxLength="240" TextWrapping="Wrap" AcceptsReturn="False" TextChanging="CharacterDraftChanged" AutomationProperties.Name="เพศ" />
+                  <TextBlock Classes="field-label" Text="สรรพนามแทนตัว" />
+                  <TextBox Name="BibleSelfPronoun" MaxLength="240" TextWrapping="Wrap" AcceptsReturn="False" TextChanging="CharacterDraftChanged" AutomationProperties.Name="สรรพนามแทนตัว" />
+                  <TextBlock Classes="field-label" Text="คำเรียกผู้อื่น" />
+                  <TextBox Name="BibleAddressRules" MaxLength="240" TextWrapping="Wrap" AcceptsReturn="False" TextChanging="CharacterDraftChanged" AutomationProperties.Name="คำเรียกผู้อื่น" />
+                  <TextBlock Classes="field-label" Text="ลักษณะการพูด" />
+                  <TextBox Name="BibleSpeechStyle" MaxLength="240" TextWrapping="Wrap" AcceptsReturn="False" TextChanging="CharacterDraftChanged" AutomationProperties.Name="ลักษณะการพูด" />
+                  <TextBlock Classes="field-label" Text="นิสัย" />
+                  <TextBox Name="BiblePersonality" MaxLength="240" TextWrapping="Wrap" AcceptsReturn="False" TextChanging="CharacterDraftChanged" AutomationProperties.Name="นิสัย" />
+                  <WrapPanel ItemSpacing="6" LineSpacing="4">
+                    <Button Name="BibleSaveCharacter" Content="บันทึกตัวละคร" Click="SaveCharacterClicked" />
+                    <Button Name="BibleNewCharacter" Content="เพิ่มตัวละคร" Click="NewCharacterClicked" />
+                    <Button Name="BibleDeleteCharacter" Content="ลบตัวละคร" Click="DeleteCharacterClicked" />
+                  </WrapPanel>
+                  <TextBlock Name="BibleCharacterError" TextWrapping="Wrap" Foreground="{DynamicResource SemiColorWarning}" IsVisible="False" />
+                  <TextBlock Classes="field-label" Text="คำศัพท์ที่ AI พบ" Margin="0,6,0,0" />
+                  <ComboBox Name="BibleTerms" HorizontalAlignment="Stretch" PlaceholderText="ยังไม่มีคำศัพท์" AutomationProperties.Name="เลือกคำศัพท์อัตโนมัติ" />
+                  <WrapPanel ItemSpacing="6" LineSpacing="4">
+                    <Button Name="BiblePromoteTerm" Content="ย้ายเข้าคลังคำศัพท์" Click="BibleTermClicked" />
+                    <Button Name="BibleDeleteTerm" Content="ลบคำ" Click="BibleTermClicked" />
+                  </WrapPanel>
+                  <TextBlock Name="BibleTermError" TextWrapping="Wrap" Foreground="{DynamicResource SemiColorWarning}" IsVisible="False" />
+                  <Button Name="BibleClear" Content="ล้าง StoryBible…" Click="ClearBibleClicked" />
                 </StackPanel>
               </ScrollViewer>
               <Border Grid.Column="1" BorderBrush="{DynamicResource SemiColorBorder}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
@@ -1297,6 +1361,7 @@
             <ui:EditorIcon Data="{StaticResource IconWarning}" Foreground="{DynamicResource SemiColorWarning}" Width="24" Height="24" Margin="0,2,12,0" />
             <TextBlock Grid.Column="1" Name="ClosePromptTitle" Text="บันทึกการแก้ไขก่อนดำเนินการต่อ?" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
           </Grid>
+          <NumericUpDown Name="ExportQualityInput" IsVisible="False" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="คุณภาพ WebP และ JPEG ตั้งแต่ 1 ถึง 100" />
           <TextBlock Name="ClosePromptMessage" Text="มีการแก้ไขที่ยังไม่ได้บันทึก" TextWrapping="Wrap" Foreground="{DynamicResource SemiColorText2}" />
           <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
             <Button Name="KeepEditingButton" Content="ยกเลิก" Click="KeepEditingClicked" />
@@ -1342,11 +1407,13 @@
               </Grid>
               <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-6,0,0" />
               <TextBlock Grid.Row="1" Text="โปรไฟล์ API" VerticalAlignment="Center" />
-              <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                 <ComboBox Name="CloudProfileInput" HorizontalAlignment="Stretch" SelectionChanged="GoogleProfileChanged"
                           ToolTip.Tip="เลือกโปรไฟล์เพื่อทดสอบ กดบันทึกเพื่อใช้กับงานใหม่" AutomationProperties.Name="เลือกโปรไฟล์ API" />
                 <Button Name="RenameGoogleProfileButton" Grid.Column="1" Classes="Tertiary" Content="เปลี่ยนชื่อ" Click="RenameGoogleProfileClicked" />
                 <Button Name="AddGoogleProfileButton" Grid.Column="2" Classes="Tertiary" Content="เพิ่มโปรไฟล์" Click="AddGoogleProfileClicked" />
+                <Button Name="DeleteGoogleProfileButton" Grid.Column="3" Classes="Tertiary" Content="ลบ" Click="DeleteGoogleProfileClicked"
+                        ToolTip.Tip="ลบโปรไฟล์และคีย์เมื่อบันทึก" AutomationProperties.Name="ลบโปรไฟล์ API" />
               </Grid>
               <TextBox Grid.Row="2" Grid.Column="1" Name="CloudProfileName" IsVisible="False" PlaceholderText="ชื่อโปรไฟล์"
                        MaxLength="40" AutomationProperties.Name="ชื่อโปรไฟล์ API" />
@@ -1438,6 +1505,8 @@
             <Button Name="CleanInstallButton" Content="ติดตั้งโมเดลจากไฟล์…" Click="CleanInstallClicked" ToolTip.Tip="ใช้ไฟล์ LaMa รุ่นที่รองรับ เมื่อดาวน์โหลดไม่สำเร็จ" />
             <ToggleButton Name="CleanEraserButton" Classes="icon" Click="CleanEraserClicked" ToolTip.Tip="ลบมาสก์ · หรือคลิกขวาลาก" AutomationProperties.Name="ลบมาสก์"><ui:EditorIcon Data="{StaticResource IconClean}" /></ToggleButton>
             <Button Name="CleanSuggestMaskButton" Classes="icon" Click="CleanSuggestMaskClicked" ToolTip.Tip="เตรียมมาสก์ข้อความ · เติมเฉพาะในกรอบต้นฉบับ เก็บส่วนที่ระบายไว้ และตรวจแก้ก่อนสร้างตัวอย่าง" AutomationProperties.Name="เตรียมมาสก์ข้อความ"><ui:EditorIcon Data="{StaticResource IconOcr}" /></Button>
+            <Button Name="CleanUndoButton" Classes="icon" Click="CleanUndoClicked" ToolTip.Tip="เลิกทำมาสก์ · Ctrl+Z" AutomationProperties.Name="เลิกทำมาสก์"><ui:EditorIcon Data="{StaticResource IconUndo}" /></Button>
+            <Button Name="CleanRedoButton" Classes="icon" Click="CleanRedoClicked" ToolTip.Tip="ทำซ้ำมาสก์ · Ctrl+Y" AutomationProperties.Name="ทำซ้ำมาสก์"><ui:EditorIcon Data="{StaticResource IconRedo}" /></Button>
             <Button Name="CleanClearButton" Classes="icon" Click="CleanClearClicked" ToolTip.Tip="ล้างมาสก์ทั้งหมด" AutomationProperties.Name="ล้างมาสก์"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
           </WrapPanel>
           <Grid Grid.Row="3" ColumnDefinitions="*,12,*" RowDefinitions="Auto,*">

@@ -6,11 +6,11 @@ using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Desktop.Persistence;
 
-public sealed class WorkflowCache
+public sealed partial class WorkflowCache : IDisposable
 {
+    private readonly string _root;
     private readonly string _directory;
     private readonly SemaphoreSlim _write = new(1, 1);
-    private readonly SemaphoreSlim _blobWrite = new(1, 1);
     private long _blobBytes = -1;
     public const long MaximumBytes = 1024L * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new() { IgnoreReadOnlyProperties = true,
@@ -18,16 +18,17 @@ public sealed class WorkflowCache
     public WorkflowCache(string root, string projectPath)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(projectPath).ToUpperInvariant())));
-        _directory = Path.Combine(Path.GetFullPath(root), key);
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        _directory = Path.Combine(_root, key);
     }
     public async Task<string> PutAsync(byte[] bytes, CancellationToken token = default)
     {
         if (bytes.Length > 16 * 1024 * 1024) throw new InvalidDataException("ร่างงานอัตโนมัติใหญ่เกิน 16 MiB ต่อชิ้น");
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
-        await _blobWrite.WaitAsync(token).ConfigureAwait(false);
+        await _write.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(_directory);
+            EnsureSession();
             var path = Path.Combine(_directory, hash + ".blob");
             if (!File.Exists(path))
             {
@@ -37,7 +38,7 @@ public sealed class WorkflowCache
                 _blobBytes += bytes.Length;
             }
         }
-        finally { _blobWrite.Release(); }
+        finally { _write.Release(); }
         return hash;
     }
     public byte[] Read(string hash)
@@ -84,9 +85,11 @@ public sealed class WorkflowCache
                 r with { Status = string.IsNullOrWhiteSpace(r.Text) ? "empty" : "readable" }).ToArray() };
         return value;
     }
+    internal bool SameDirectory(WorkflowCache other) => string.Equals(_directory, other._directory, StringComparison.OrdinalIgnoreCase);
+
     public async Task CopyToAsync(WorkflowCache destination, CancellationToken token = default)
     {
-        if (_directory == destination._directory || !Directory.Exists(_directory)) return;
+        if (SameDirectory(destination) || !Directory.Exists(_directory)) return;
         foreach (var path in Directory.EnumerateFiles(_directory, "*.blob"))
         {
             token.ThrowIfCancellationRequested();
@@ -99,7 +102,7 @@ public sealed class WorkflowCache
         // Capture before awaiting: a later UI edit cannot race an earlier serialized save.
         var bytes = JsonSerializer.SerializeToUtf8Bytes(run, Json);
         await _write.WaitAsync(token).ConfigureAwait(false);
-        try { Directory.CreateDirectory(_directory); await AtomicFile.WriteAsync(Path.Combine(_directory, "run.json"), (s, ct) => s.WriteAsync(bytes, ct).AsTask(), token).ConfigureAwait(false); }
+        try { EnsureSession(); await AtomicFile.WriteAsync(Path.Combine(_directory, "run.json"), (s, ct) => s.WriteAsync(bytes, ct).AsTask(), token).ConfigureAwait(false); }
         finally { _write.Release(); }
     }
     public WorkflowRun? Load()

@@ -7,6 +7,9 @@ public sealed record TypographyChange(string? FontFamily = null, double? FontSiz
     ParagraphAlignment? Alignment = null, uint? Color = null, double? OutlineWidth = null, uint? OutlineColor = null,
     bool PreserveColorAlpha = false)
 {
+    internal static TypographyChange From(TextObject text) => new(text.FontFamily, text.FontSize, text.LineSpacing,
+        text.Bold, text.Italic, text.Underline, text.Alignment, text.Color, text.OutlineWidth, text.OutlineColor);
+
     internal static uint WithRgb(uint original, uint rgb) => (original & 0xFF000000) | (rgb & 0xFFFFFF);
 
     private uint ResolveColor(uint original, uint? color) =>
@@ -61,6 +64,7 @@ public sealed partial class EditorDocument
         {
             var kind = change switch
             {
+                { FontFamily: not null, Color: not null } => EditKind.Typography,
                 { Color: not null } => EditKind.TextColor,
                 { OutlineColor: not null } => EditKind.OutlineColor,
                 { FontSize: not null } => EditKind.FontSize,

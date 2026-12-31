@@ -19,8 +19,22 @@ internal static class AutoOcrModels
     private static readonly OcrAsset[] JapaneseAssets = Assets.Where(a => a.File.StartsWith("manga-ocr-mobile-", StringComparison.Ordinal)).ToArray();
     static AutoOcrModels() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Moxzk-Avalonia/2.5");
     public static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moxzk", "Avalonia", "models", "auto-ocr-v1");
+    internal static IEnumerable<string> InstalledNames => Assets.Select(a => a.File).Append("NOTICE.txt").Append("Apache-2.0.txt");
+
+    internal static void Remove(Action delete)
+    {
+        if (!DownloadGate.Wait(0)) throw new IOException("กำลังดาวน์โหลดตัวอ่าน");
+        try
+        {
+            if (!LocalOcr.ReleaseDownloadedModels()) throw new IOException("ตัวอ่านกำลังทำงาน");
+            delete();
+        }
+        finally { DownloadGate.Release(); }
+    }
+
     public static long DownloadBytes => Assets.Sum(a => a.Size);
-    public static int InstalledFiles => Assets.Count(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
+    public static int InstalledFiles => CountInstalled(DirectoryPath);
+    internal static int CountInstalled(string directory) => Assets.Count(a => HasSize(Path.Combine(directory, a.File), a.Size));
     public static bool Installed => InstalledFiles == Assets.Length;
     public static bool ClassifierInstalled => Assets.Take(2).All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
     internal static bool JapaneseInstalled => JapaneseAssets.All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));

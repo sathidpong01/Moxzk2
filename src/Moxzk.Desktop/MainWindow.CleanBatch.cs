@@ -210,7 +210,7 @@ public sealed partial class MainWindow
         if (item.Area is { } area && item.Mask is { } mask)
         {
             _cleanTarget = item.State is CleanBatchState.Mask or CleanBatchState.Ready ? item.Target : null;
-            _cleanArea = area; CleanMask.SetArea(area); CleanMask.AddMask(mask);
+            _cleanArea = area; CleanMask.SetArea(area); CleanMask.AddMask(mask, recordHistory: false);
             _cleanResult = item.Result; _cleanResultRevision = CleanMask.Revision;
             if (item.Result is { } result) { using var input = new MemoryStream(result.Preview); _cleanPreview = new Bitmap(input); }
         }

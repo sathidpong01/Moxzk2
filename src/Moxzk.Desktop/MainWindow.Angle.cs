@@ -12,6 +12,7 @@ public sealed partial class MainWindow
 
     private void InitializeAngleControls()
     {
+        Canvas.RotationPreviewChanged += SyncAngle;
         AngleSlider.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (!e.GetCurrentPoint(AngleSlider).Properties.IsLeftButtonPressed) return;

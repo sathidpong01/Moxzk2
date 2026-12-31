@@ -240,14 +240,39 @@ public sealed partial class MainWindow
             }
         }
     }
-    private WorkflowCache CreateAutomationCache() => new(Path.Combine(_translationStore.DirectoryPath, "workflows"),
-        _projectPath ?? Path.Combine(_translationStore.DirectoryPath, "unsaved-" + Document.DocumentId + Persistence.ProjectFile.PrimaryExtension));
+    private WorkflowCache CreateAutomationCache()
+    {
+        var root = Path.Combine(_translationStore.DirectoryPath, "workflows");
+        return _projectPath is null ? new(root, Document.DocumentId) : new(root, _projectPath);
+    }
+
+    private static async Task CleanAutomationCacheAsync(WorkflowCache cache, WorkflowRun? run)
+    {
+        try
+        {
+            if (run is null) await cache.DeleteDirectoryAsync();
+            else await cache.PruneUnusedBlobsAsync(run);
+        }
+        catch (Exception ex) when (IsSettingsError(ex))
+        {
+            // A locked or unreadable draft must not block closing or another checkpoint.
+            System.Diagnostics.Debug.WriteLine($"Workflow cache cleanup skipped: {ex.GetType().Name}");
+        }
+    }
+
+    private async Task DiscardUnsavedCacheAsync()
+    {
+        // If a previous Save failed to move the drafts, their only copy is still here.
+        if (_projectPath is null && _automationCache is { Unsaved: true } cache)
+            await CleanAutomationCacheAsync(cache, null);
+    }
 
     private void ResetAutomation()
     {
         if (_guidedAttached) AttachGuidedReview(false);
         _guidedQueuedReview = null;
         _automationCancellation?.Cancel(); _automationDraftTimer.Stop(); _automationReviewVersion++;
+        _automationCache?.Dispose();
         _automationRun = null; _automationCache = null; _automationLatest = false;
         _automationCacheNeedsMove = false;
         _automationReviewJob = null; _automationReviewPayload = null; _automationDraftDirty = false;
@@ -261,20 +286,37 @@ public sealed partial class MainWindow
     }
     private async Task MoveAutomationCacheAsync()
     {
-        if (_automationRun is null || _automationCache is not { } previous) return;
+        if (_automationRun is not { } run || _automationCache is not { } previous) return;
         if (_automationCancellation is not null) { _automationCacheNeedsMove = true; return; }
         await FlushAutomationDraftAsync(); await _automationCheckpoint;
         if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ");
         var destination = CreateAutomationCache();
-        await previous.CopyToAsync(destination);
-        _automationCache = destination; _automationCacheNeedsMove = false; await CheckpointAutomationAsync();
+        await CheckpointAutomationAsync();
+        await previous.ProtectMoveAsync();
+        await previous.PruneUnusedBlobsAsync(run);
+        if (previous.SameDirectory(destination)) { _automationCacheNeedsMove = false; return; }
+        try
+        {
+            await destination.PruneUnusedBlobsAsync(null);
+            await previous.CopyToAsync(destination);
+            await destination.SaveAsync(run);
+        }
+        catch { destination.Dispose(); throw; }
+        _automationCache = destination;
+        _automationCacheNeedsMove = false;
+        if (previous.Unsaved) await CleanAutomationCacheAsync(previous, null);
+        previous.Dispose();
     }
     private async Task RestoreAutomationAsync()
     {
         try
         {
-            var cache = CreateAutomationCache(); var run = await Task.Run(cache.Load);
-            if (run is null || !run.InWorkspace && (run.Ended || run.Complete && run.Notes.All(n => n.Reviewed))) return;
+            var cache = CreateAutomationCache();
+            WorkflowRun? run;
+            try { run = await Task.Run(cache.OpenSession); }
+            catch { cache.Dispose(); throw; }
+            if (run is null || !run.InWorkspace && (run.Ended || run.Complete && run.Notes.All(n => n.Reviewed)))
+            { cache.Dispose(); return; }
             run.DocumentId = Document.DocumentId; _automationRun = run; _automationCache = cache; _automationLatest = true;
             QueuePreviouslyOverlappingClean(run);
             RecordCompletedGuidedPages(run);
@@ -345,7 +387,14 @@ public sealed partial class MainWindow
         }
         Document.Changed += Invalidate;
         RefreshTranslationState(); RefreshAutomation();
-        try { await WorkflowRunner.AdvanceAsync(run, ExecuteAutomationJobAsync, CheckpointAutomationAsync, cancellation.Token); }
+        try
+        {
+            // Publish the new roots before reclaiming the last run's space. No job
+            // has started writing its own preview, mask or patch blobs yet.
+            await CheckpointAutomationAsync();
+            await CleanAutomationCacheAsync(_automationCache!, run);
+            await WorkflowRunner.AdvanceAsync(run, ExecuteAutomationJobAsync, CheckpointAutomationAsync, cancellation.Token);
+        }
         catch (OperationCanceledException) { run.Stopped = true; }
         catch (Exception ex) when (IsSettingsError(ex))
         {
@@ -472,7 +521,7 @@ public sealed partial class MainWindow
             }
             await SaveAutomationDraftAsync(job, payload, token);
             if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic && job.Step is (WorkflowStep.Translate or WorkflowStep.Fit))
-                while (Canvas.IsResizingLettering && Document.SelectedPageId == job.PageId)
+                while (Canvas.IsTransformingLettering && Document.SelectedPageId == job.PageId)
                     await WaitForEditGestureAsync(token);
             token.ThrowIfCancellationRequested();
             job.State = WorkflowJobState.Review;

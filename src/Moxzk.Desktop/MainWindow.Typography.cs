@@ -95,7 +95,8 @@ public sealed partial class MainWindow
         var size = FloatingToolbar.DesiredSize;
         var visibleFrame = frame.Intersect(new Rect(viewport));
         var x = Math.Clamp(visibleFrame.Center.X - size.Width / 2, edge, Math.Max(edge, viewport.Width - edge - size.Width));
-        var above = frame.Top - gap - size.Height;
+        // Leave space for the single-frame rotation handle.
+        var above = frame.Top - size.Height - (Document.HasMultipleTexts ? gap : 32);
         var below = frame.Bottom + gap;
         var zoomBarClearance = ZoomBar.IsVisible ? 56 : edge;
         var maxY = Math.Max(edge, viewport.Height - zoomBarClearance - size.Height);

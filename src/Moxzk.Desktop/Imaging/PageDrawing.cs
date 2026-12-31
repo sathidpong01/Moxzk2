@@ -59,7 +59,7 @@ internal static class PageDrawing
     }
 
     internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,
-        Rect pageBounds, Rect? fillClip = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null,
+        Rect pageBounds, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null,
         Func<TextObject, IBrush>? outlineBrush = null)
     {
         if (text.OutlineWidth > 0 && !string.IsNullOrWhiteSpace(text.Text))
@@ -76,9 +76,8 @@ internal static class PageDrawing
                     context.DrawGeometry(brush, null, geometry);
             }
         }
-        if (fillClip is { } clip)
-        { using (context.PushClip(clip)) layout.Draw(context, origin); }
-        else layout.Draw(context, origin);
+        // Draw owns the page clip, shared by the stroke and all overflowing lines.
+        layout.Draw(context, origin);
     }
 
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,
@@ -99,7 +98,7 @@ internal static class PageDrawing
                 var shaped = layout(text);
                 using var rotation = context.PushTransform(text.Rotation());
                 var clip = text.Angle.GetValueOrDefault() == 0 ? pageBounds : pageBounds.TransformToAABB(text.Rotation(true));
-                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), clip, bounds, prepareOutline, outlineBrush);
+                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), clip, prepareOutline, outlineBrush);
             }
     }
 }

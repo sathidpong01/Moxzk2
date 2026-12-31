@@ -455,7 +455,23 @@ internal static class ProjectChecks
         Check(UiPump.Wait(ProjectFile.LoadAsync(local)).Pages[0].Texts[0].Text == "งานแก้ไขใหม่", "Save did not capture a consistent snapshot.");
         var lifetime = document.DocumentId;
         Reject<OperationCanceledException>(() => UiPump.Wait(window.OpenProjectFromAsync(source, new CancellationToken(true))));
-        Reject<InvalidDataException>(() => UiPump.Wait(window.OpenProjectFromAsync(badDimensions)));
+        window.NotifyMcpHostStateChanged(true, true);
+        var busyOpen = window.OpenProjectFromAsync(badDimensions);
+        Check(window.FindControl<Border>("ClosePrompt")!.IsVisible &&
+            !window.FindControl<Button>("SaveBeforeContinueButton")!.IsVisible &&
+            window.FindControl<TextBlock>("ClosePromptTitle")!.Text!.Contains("ผู้ช่วย"),
+            "MCP must be confirmed before the unsaved prompt and decoding.");
+        Click("KeepEditingButton");
+        Check(!UiPump.Wait(busyOpen) && document.IsDirty, "Cancelling a busy assistant open touched the project.");
+        window.NotifyMcpHostStateChanged(false, false);
+        var cancelOpen = window.OpenProjectFromAsync(badDimensions);
+        Check(window.FindControl<Border>("ClosePrompt")!.IsVisible && !cancelOpen.IsCompleted,
+            "Open decoded a malformed project before asking about unsaved edits.");
+        Click("KeepEditingButton");
+        Check(!UiPump.Wait(cancelOpen) && document.IsDirty, "Cancelled open touched the live project.");
+        var failedOpen = window.OpenProjectFromAsync(badDimensions);
+        Click("DiscardButton");
+        Reject<InvalidDataException>(() => UiPump.Wait(failedOpen));
         Check(document.DocumentId == lifetime && document.SelectedText!.Text == "new edit while saving", "A failed open replaced current work.");
 
         void Click(string name)

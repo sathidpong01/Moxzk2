@@ -31,6 +31,7 @@ internal static class OcrScriptClassifier
         public void Dispose() => Session.Dispose();
     }
     private static readonly SerializedModel<Models> Cache = new();
+    internal static bool ReleaseCachedModel() => Cache.TryReleaseCache();
     internal static void ReleaseResources() => Cache.Dispose();
     internal static ScriptGuess Detect(SKBitmap crop, CancellationToken token) => Cache.Run<ScriptGuess>("osd-v1", () => new(), models =>
     {

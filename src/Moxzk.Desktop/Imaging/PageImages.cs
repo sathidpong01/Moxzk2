@@ -28,6 +28,15 @@ internal sealed class PageImages : IDisposable
     internal long Bytes => _full.Values.Sum(Size);
     internal bool Idle => !_running && _pumpTask.IsCompleted;
     internal bool Failed => _current is { } id && _failed.Contains(id);
+    internal void Invalidate(Guid id)
+    {
+        foreach (var (view, target) in _visible)
+            if (target == id) view.Source = null;
+        if (_full.Remove(id, out var image)) image.Dispose();
+        if (_small.Remove(id, out var thumbnail)) thumbnail.Dispose();
+        _used.Remove(id);
+    }
+
     private static long Size(Bitmap image) => 4L * image.PixelSize.Width * image.PixelSize.Height;
 
     public void Add(ImportedPage image, bool thumbnailOnly = false)
@@ -156,6 +165,7 @@ internal sealed class PageImages : IDisposable
                 catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
                 {
                     if (_disposed) return;
+                    if (_lookup(page.Id)?.Artwork.Equals(page.Artwork) != true) continue;
                     Trace.WriteLine($"Page {page.Id}: {ex.Message}");
                     _failed.Add(page.Id);
                     if (_current == page.Id) _ready?.Invoke(page.Id, null);

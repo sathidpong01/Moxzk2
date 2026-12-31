@@ -71,6 +71,13 @@ internal static class RecoveryChecks
             Check(doc.Pages == saved.Pages && !doc.IsDirty && middle.Pages[0].Texts[0].Text == "First draft", "Recovery capture ended or split the typing Undo session.");
             doc.Redo(); var snapshot = doc.CaptureSnapshot();
             var session = NewSession("chapter.moxzk"); UiPump.Wait(session.SaveAsync(snapshot));
+            var empty = NewSession("empty");
+            var emptyPath = Path.GetDirectoryName(empty.CheckpointPath)!;
+            RecoverySession.FindAbandoned(root);
+            Check(Directory.Exists(emptyPath), "Cleanup removed a live empty session");
+            UiPump.Wait(empty.DisposeAsync().AsTask());
+            RecoverySession.FindAbandoned(root);
+            Check(!Directory.Exists(emptyPath), "Abandoned lock-only session survived cleanup");
             var unexpected = Path.Combine(root, Guid.Empty.ToString("N")); Directory.CreateDirectory(unexpected);
             var unexpectedFile = Path.Combine(unexpected, "retain.moxzk"); File.WriteAllText(unexpectedFile, "not an application session");
             Check(RecoverySession.FindAbandoned(root).Length == 0, "An active recovery session was offered to another window.");
@@ -134,6 +141,24 @@ internal static class RecoveryChecks
             Check(window.Document.IsDirty && File.ReadAllBytes(originalPath).SequenceEqual(originalBytes), "Autosave overwrote the owner's original or cleared dirty state.");
             var ownCheckpoint = Directory.GetFiles(root, "*.mzk", SearchOption.AllDirectories).Single();
             Check(UiPump.Wait(ProjectFile.LoadAsync(ownCheckpoint)).Pages[0].Texts[0].Text == "Unsaved owner text", "Autosave did not write the live document.");
+            var canvas = window.FindControl<Moxzk.Desktop.Controls.PageCanvas>("Canvas")!;
+            var status = window.FindControl<TextBlock>("StatusText")!;
+            var unchangedPages = window.Document.Pages;
+            for (var i = 0; i < 3; i++)
+            {
+                if (i == 0) canvas.AddMode = true;
+                if (i == 1) canvas.RegionMode = true;
+                if (i == 2) canvas.SetPaintTool(PaintTool.Brush);
+                // Isolate a change to Dialogue from the page edits that normally install it.
+                var scale = new DialogueScale(.02 + .001 * i, .18);
+                typeof(EditorDocument).GetProperty(nameof(EditorDocument.Dialogue))!.SetValue(window.Document, scale);
+                status.Text = "คำแนะนำเครื่องมือ";
+                UiPump.Wait(window.CheckpointRecoveryAsync());
+                Check(status.Text == "คำแนะนำเครื่องมือ" && window.Document.Pages == unchangedPages &&
+                    UiPump.Wait(ProjectFile.LoadAsync(ownCheckpoint)).Dialogue == scale, "Recovery missed Dialogue or replaced an active hint.");
+                canvas.AddMode = canvas.RegionMode = false;
+                canvas.SetPaintTool(PaintTool.None);
+            }
             window.Document.UpdateText(text with { Text = "Old document while writing" }); var pending = window.CheckpointRecoveryAsync();
             window.Document.LoadProject([page]); window.Document.SelectText(text.Id); window.Document.UpdateText(text with { Text = "Replacement document" });
             var newer = window.CheckpointRecoveryAsync(); UiPump.Wait(Task.WhenAll(pending, newer));
@@ -145,7 +170,10 @@ internal static class RecoveryChecks
             var restore = window.RestoreRecoveryAsync(otherEntry); UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible); Click(window, "KeepEditingButton");
             Check(!UiPump.Wait(restore) && window.Document.Pages == beforeCancel.Pages && File.Exists(stalePath), "Cancelled restore lost current work or the abandoned copy.");
             File.WriteAllText(stalePath, "broken recovery");
-            try { UiPump.Wait(window.RestoreRecoveryAsync(otherEntry)); throw new InvalidOperationException("Corrupt recovery loaded."); }
+            var corruptRestore = window.RestoreRecoveryAsync(otherEntry);
+            UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+            Click(window, "DiscardButton");
+            try { UiPump.Wait(corruptRestore); throw new InvalidOperationException("Corrupt recovery loaded."); }
             catch (InvalidDataException) { }
             Check(window.Document.DocumentId == beforeCancel.DocumentId && window.Document.Pages == beforeCancel.Pages && File.Exists(stalePath), "Corrupt recovery replaced current work or was silently deleted.");
             UiPump.Wait(window.ShowRecoveryListAsync()); Click(window, "RecoveryDeleteButton");

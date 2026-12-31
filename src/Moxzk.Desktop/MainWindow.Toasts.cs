@@ -208,6 +208,7 @@ public sealed partial class MainWindow
     // Only use these descriptions for arbitrary exceptions. Known service messages are mapped at their sources.
     private static string FileToastDetails(Exception error) => error switch
     {
+        Imaging.PageExport.ExportConflictException => "มีไฟล์ชื่อเดียวกันในโฟลเดอร์ · เลือกโฟลเดอร์อื่นเพื่อเก็บไฟล์เดิมไว้",
         UnauthorizedAccessException => "ตรวจสิทธิ์ของไฟล์หรือโฟลเดอร์",
         FileNotFoundException => "ไม่พบไฟล์ · ตรวจชื่อและตำแหน่งไฟล์",
         DirectoryNotFoundException => "ไม่พบโฟลเดอร์ · ตรวจตำแหน่งและไดรฟ์",

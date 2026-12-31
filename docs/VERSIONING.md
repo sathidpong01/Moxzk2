@@ -23,6 +23,8 @@ Optional CUDA support is an on-demand per-user add-on, not part of this payload 
 
 The Inno Setup identity is `{AC2149F5-D45C-4A62-95FA-58B403E69623}`. Setup, Installed apps and the Start menu show **Moxzk**. The default per-user folder `%LOCALAPPDATA%/Programs/Moxzk Avalonia` supports in-place upgrades from the earlier preview. Setup replaces the earlier Start menu shortcut. Uninstall preserves saved projects and `%LOCALAPPDATA%/Moxzk/Avalonia` settings, models and recovery files. The portable ZIP uses the same application data location.
 
+Setup asks Windows to close applications using the installed EXE and DLL files. It cleans obsolete binaries only for an upgrade to the registered folder. The optional desktop shortcut starts unchecked. Silent installation skips the post-install launch. The per-user project handler registers both `.mzk` and `.moxzk` with Open With and leaves an existing different handler in place. Uninstall removes the Moxzk project handler and clears extension defaults only when they still point to it.
+
 Builds are unsigned development previews. Signing, clean-VM acceptance, distribution and a public GitHub release are separate work; the CI workflow uploads repository workflow artifacts and never creates a public release.
 
 ## Required gates

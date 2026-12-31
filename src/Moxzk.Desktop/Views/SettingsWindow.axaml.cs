@@ -2,9 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Controls;
-using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Settings;
@@ -104,6 +102,7 @@ public sealed partial class SettingsWindow : Window
         RecheckGpu.Click += (_, _) => RecheckGpuRequested?.Invoke();
         GpuDriver.Click += (_, _) => GpuDriverRequested?.Invoke();
         SetHelp(GpuHelp, $"ชุด GPU ดาวน์โหลดแยกประมาณ {GpuAddon.DownloadBytes / 1048576:N0} MiB โดยไม่ต้องลง CUDA Toolkit\nแอปตรวจ VRAM ตามกรอบและใช้ CPU ต่อเมื่อพื้นที่ GPU ไม่พอ");
+        InitializeStorage();
         OpenStorage.Click += (_, _) => OpenStorageRequested?.Invoke();
         TestImageButton.Click += (_, _) => TestImageRequested?.Invoke();
         Closing += (_, e) => { if (!_destroy && e.CloseReason != WindowCloseReason.OwnerWindowClosing) { e.Cancel = true; CancelRequested?.Invoke(); } };
@@ -161,9 +160,10 @@ public sealed partial class SettingsWindow : Window
         _gpuChoice = settings.GpuEnabled;
         GpuEnabledInput.IsChecked = settings.GpuEnabled && GpuAcceleration.Status.Ready;
         RefreshGpu();
+        CancelStorageConfirmation();
         StoragePath.Text = directory;
         SetModels([], settings.Google.Model);
-        _loading = false; RefreshModels(); Categories.SelectedIndex = McpCategoryIndex;
+        _loading = false; Categories.SelectedIndex = McpCategoryIndex;
     }
 
     public void SetMcpStatus(bool running, bool busy)
@@ -265,13 +265,8 @@ public sealed partial class SettingsWindow : Window
         InstallGpu.IsEnabled = status.Supported && !status.Installed && !_busy && !_processing && !_gpuChecking;
         RecheckGpu.IsEnabled = !_busy && !_processing && !_gpuChecking;
         GpuDriver.IsEnabled = !_busy;
+        UpdateStorageButtons();
     }
     public void SetGpuChecking(bool value) { _gpuChecking = value; RefreshGpu(); }
-    public void RefreshModels()
-    {
-        DetectorStatus.Text = File.Exists(LocalDetection.ModelPath) ? "พร้อม" : "ยังไม่ติดตั้ง";
-        CleanModelStatus.Text = File.Exists(LocalClean.ModelPath) ? "พร้อม" : "ยังไม่ติดตั้ง";
-        AutoOcrStatus.Text = AutoOcrModels.Installed ? "พร้อม · เลือกภาษาให้อัตโนมัติ" : $"พร้อม {AutoOcrModels.InstalledFiles}/{AutoOcrModels.Assets.Length} ไฟล์";
-        InstallAutoOcr.Content = AutoOcrModels.Installed ? "ตรวจไฟล์ตัวอ่าน" : "เตรียมตัวอ่าน";
-    }
+
 }

@@ -44,6 +44,7 @@ public sealed partial class MainWindow
 
     private void RefreshStory()
     {
+        RefreshBible();
         if (StoryNotes.Text != Document.Story.Notes) StoryNotes.Text = Document.Story.Notes;
         if (StoryGlossary.Text != Document.Story.Glossary) StoryGlossary.Text = Document.Story.Glossary;
         if (AccumulateContext.IsChecked != Document.Story.Accumulate) AccumulateContext.IsChecked = Document.Story.Accumulate;

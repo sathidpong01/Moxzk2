@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Settings;
 
@@ -10,6 +11,7 @@ namespace Moxzk.Desktop;
 public sealed partial class MainWindow
 {
     private readonly List<GoogleApiProfile> _googleProfileDrafts = [];
+    private readonly HashSet<Guid> _deletedKeyProfiles = [];
     private readonly Dictionary<Guid, string> _googleKeyDrafts = [];
     private readonly Dictionary<Guid, string[]> _googleModelLists = [];
     private Guid _draftGoogleProfileId;
@@ -21,7 +23,7 @@ public sealed partial class MainWindow
     private string? ReadRunGoogleKey(WorkflowRun run) => _translationStore.ReadKey(
         run.CredentialProfileId ?? _translationStore.EffectiveProfileId(run.Settings.ActiveGoogleProfileId));
     private string? ReadDraftGoogleKey() => !DraftUsesDevelopmentKey && !string.IsNullOrWhiteSpace(CloudKeyInput.Text)
-        ? CloudKeyInput.Text.Trim() : _translationStore.ReadKey(_draftGoogleProfileId);
+        ? CloudKeyInput.Text.Trim() : _deletedKeyProfiles.Contains(_draftGoogleProfileId) ? null : _translationStore.ReadKey(_draftGoogleProfileId);
 
     private void RefreshActiveGoogleProfile()
     {
@@ -38,6 +40,7 @@ public sealed partial class MainWindow
         _googleProfileDrafts.Clear();
         _googleProfileDrafts.AddRange(_applicationPreferences.GoogleProfiles);
         _googleKeyDrafts.Clear();
+        _deletedKeyProfiles.Clear();
         _googleModelLists.Clear();
         _googleModelLists[ActiveGoogleProfileId] = _cloudModels;
         SelectGoogleProfileDraft(ActiveGoogleProfileId);
@@ -116,13 +119,50 @@ public sealed partial class MainWindow
         CloudProfileName.SelectAll();
     }
 
+    private void GoogleProfileNameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape) || !CloudProfileName.IsVisible) return;
+        e.Handled = true;
+        if (e.Key == Key.Enter)
+        {
+            var name = CloudProfileName.Text?.Trim();
+            if (string.IsNullOrEmpty(name) || name.Any(char.IsControl) || _googleProfileDrafts.Any(p =>
+                p.Id != _draftGoogleProfileId && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                CloudSettingsStatus.Text = "กรอกชื่อโปรไฟล์ที่ไม่ซ้ำกัน";
+                return;
+            }
+            CaptureGoogleProfileDraft();
+            SelectGoogleProfileDraft(_draftGoogleProfileId);
+        }
+        else CloudProfileName.IsVisible = false;
+        CloudSettingsStatus.Text = "";
+        CloudProfileInput.Focus();
+    }
+
+    private void DeleteGoogleProfileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!DeleteGoogleProfileButton.IsEnabled || IsProcessing || DraftUsesDevelopmentKey || _googleProfileDrafts.Count <= 1) return;
+        var index = _googleProfileDrafts.FindIndex(p => p.Id == _draftGoogleProfileId);
+        var removed = _googleProfileDrafts[index];
+        _googleProfileDrafts.RemoveAt(index);
+        _googleKeyDrafts.Remove(removed.Id);
+        _googleModelLists.Remove(removed.Id);
+        var saved = _applicationPreferences.GoogleProfiles.Any(p => p.Id == removed.Id);
+        if (saved) _deletedKeyProfiles.Add(removed.Id);
+        SelectGoogleProfileDraft(_googleProfileDrafts[Math.Min(index, _googleProfileDrafts.Count - 1)].Id);
+        CloudSettingsStatus.Text = saved ? $"จะลบโปรไฟล์ “{removed.Name}” และคีย์เมื่อบันทึก" : "";
+    }
+
     private AppPreferences ReadGoogleProfileDraft(AppPreferences settings)
     {
         CaptureGoogleProfileDraft();
         return settings with
         {
             GoogleProfiles = _googleProfileDrafts.ToImmutableArray(),
-            ActiveGoogleProfileId = DraftUsesDevelopmentKey ? settings.ActiveGoogleProfileId : _draftGoogleProfileId
+            ActiveGoogleProfileId = !DraftUsesDevelopmentKey ? _draftGoogleProfileId
+                : _googleProfileDrafts.Any(p => p.Id == settings.ActiveGoogleProfileId) ? settings.ActiveGoogleProfileId
+                : _googleProfileDrafts[0].Id
         };
     }
 }

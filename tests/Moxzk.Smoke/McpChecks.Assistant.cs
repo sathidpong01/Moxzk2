@@ -283,7 +283,22 @@ internal static partial class McpChecks
             UiPump.Until(() => window.AutomationRun!.Complete);
             window.Document.Undo();
             Expect(window.Document.Pages[0].Texts.IsEmpty, "undo");
-            ClickMenuItem(window.FindControl<MenuItem>("AssistantDisconnectItem")!);
+            var disconnectBeforePrep = window.FindControl<MenuItem>("AssistantDisconnectItem")!;
+            UiPump.Until(() => disconnectBeforePrep.IsEnabled);
+            void ConfirmDisconnect(MenuItem item)
+            {
+                // A completed job can still be flushing its checkpoint after the previous dialog closes.
+                UiPump.Until(() => item.IsEnabled && !window.FindControl<Border>("ClosePrompt")!.IsVisible);
+                ClickMenuItem(item);
+                UiPump.Until(() => window.FindControl<Button>("DiscardButton")!.IsEffectivelyVisible);
+                Click(window.FindControl<Button>("DiscardButton")!);
+                UiPump.Until(() => !window.HasActiveAssistantSession);
+            }
+            ClickMenuItem(disconnectBeforePrep);
+            Click(window.FindControl<Button>("KeepEditingButton")!);
+            UiPump.Until(() => !window.FindControl<Button>("DiscardButton")!.IsEffectivelyVisible);
+            Expect(window.HasActiveAssistantSession, "cancelled disconnect retained assistant");
+            ConfirmDisconnect(disconnectBeforePrep);
             Expect(!window.HasActiveAssistantSession, "disconnect");
             Expect(!Send(McpActions.GetProjectOverview, new { documentId }, id).Ok, "retired run");
             window.Document.UpdateWorkflow(recipe with { Read = StepPolicy.Automatic, Detect = StepPolicy.Automatic });
@@ -343,7 +358,9 @@ internal static partial class McpChecks
             Expect(!window.HasPendingAssistantWork(window.AssistantPlan!), "successful empty detection completes page");
             Expect(!Send(McpActions.RunLocalStep, detectArgs, delRunId).Ok, "no repeat detection for empty result");
 
-            ClickMenuItem(window.FindControl<MenuItem>("AssistantDisconnectItem")!);
+            var disconnectAfterDelete = window.FindControl<MenuItem>("AssistantDisconnectItem")!;
+            UiPump.Until(() => disconnectAfterDelete.IsEnabled);
+            ConfirmDisconnect(disconnectAfterDelete);
             Expect(!window.HasActiveAssistantSession, "disconnect after delete regression");
             Expect(window.CaptureAssistantPlan() is null, "empty result stays complete after disconnect");
             var reimport = emptySkippedPage with { Id = Guid.NewGuid() };
@@ -365,7 +382,7 @@ internal static partial class McpChecks
             Expect(!window.HasPendingAssistantWork(retryPlan), "retry can finish with no boxes");
             var disconnect = window.FindControl<MenuItem>("AssistantDisconnectItem")!;
             UiPump.Until(() => disconnect.IsEnabled && primary.IsEnabled);
-            ClickMenuItem(disconnect);
+            ConfirmDisconnect(disconnect);
             Expect(primary.Content is "ส่งออกภาพ", "image-only project can export without repeating detection");
 
             // 1. Large 250-page chapter prompt remains bounded (< 4000 chars) with sequential numbering and overflow pointer.
@@ -458,7 +475,7 @@ internal static partial class McpChecks
             var geomApplied = JsonNode.Parse(blockedGeomVisual.Content![0].Text!)!["pages"]![0]!["applied"]!.GetValue<bool>();
             Expect(!blockedDelete.Ok && !blockedPreserve.Ok && !geomApplied,
                 "Detect=Review blocks delete_region, preserve_artwork, and geometry/delete apply_visual_review");
-            ClickMenuItem(disconnect);
+            ConfirmDisconnect(disconnect);
             Expect(!window.HasActiveAssistantSession, "disconnect after Detect=Review check");
 
             // 4. run_local_step 'fit' no-op (Skipped + NoInputError) advances AssistantRunPlan, GuidedStatus reflects completion while connected,
@@ -684,7 +701,7 @@ internal static partial class McpChecks
                 pages = new[] { new { pageId = repairPage.Id, items = new[] { new { textId = newTextId, dx = 2 } } } }
             }, repairRunId);
             Expect(!RepairApplied(secondRepair), "second adjust_lettering on same page must be blocked (1-pass limit)");
-            ClickMenuItem(disconnect);
+            ConfirmDisconnect(disconnect);
 
             // Fresh Automatic run where user manually edits page before adjust_lettering -> blocked.
             var manualEditRegion = new SourceRegion(Guid.NewGuid(), 60, 120, 220, 140, "World") { Kind = TextRegionKind.Balloon };
@@ -719,7 +736,7 @@ internal static partial class McpChecks
                 pages = new[] { new { pageId = manualEditPage.Id, items = new[] { new { textId = manualText.Id, dx = 2 } } } }
             }, manualRunId);
             Expect(!RepairApplied(afterManualEdit), "adjust_lettering must block after manual user edit on page");
-            ClickMenuItem(disconnect);
+            ConfirmDisconnect(disconnect);
 
             // Review-policy run must block adjust_lettering.
             var reviewPlan = new AssistantRunPlan(manualDocId,

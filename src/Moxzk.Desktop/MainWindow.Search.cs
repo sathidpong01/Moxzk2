@@ -13,6 +13,8 @@ public sealed partial class MainWindow
     private ProjectSnapshot? _searchSnapshot;
     private ImmutableArray<PageDocument> _searchedPages;
     private Guid _searchedDocument;
+    private Guid? _searchedPage;
+    private Guid? SearchPage => SearchScopeInput.SelectedIndex == 1 ? Document.SelectedPageId : null;
     private bool _searchReady, _refreshingSearch, _replacingText;
     private int _searchOffset;
     private sealed record SearchContinuation(TextMatch Match, int Row, int Offset);
@@ -39,7 +41,7 @@ public sealed partial class MainWindow
     private void RefreshSearchDocument()
     {
         if (!_searchReady || _replacingText) return;
-        if (_searchedDocument == Document.DocumentId && _searchedPages == Document.Pages) return;
+        if (_searchedDocument == Document.DocumentId && _searchedPages == Document.Pages && _searchedPage == SearchPage) return;
         if (_searchedDocument != Document.DocumentId)
         {
             SearchReplacement.Text = "";
@@ -72,6 +74,7 @@ public sealed partial class MainWindow
         _searchCancellation = cancellation;
         var token = cancellation.Token;
         var snapshot = new ProjectSnapshot(Document.DocumentId, Document.Revision, Document.Pages) { Story = Document.Story };
+        var pageId = _searchedPage = SearchPage;
         _searchedPages = snapshot.Pages; _searchedDocument = snapshot.DocumentId;
         _searchSnapshot = null; RefreshSearchActions();
         var query = SearchQuery.Text ?? "";
@@ -85,18 +88,18 @@ public sealed partial class MainWindow
         {
             if (query.Length == 0) return;
             await Task.Delay(180, token);
-            var results = await Task.Run(() => TextSearch.Find(snapshot, query, field, matchCase, token), token);
-            if (_closed || token.IsCancellationRequested || snapshot.DocumentId != Document.DocumentId || snapshot.Pages != Document.Pages) return;
+            var results = await Task.Run(() => TextSearch.Find(snapshot, query, field, matchCase, token, pageId), token);
+            if (_closed || token.IsCancellationRequested || pageId != SearchPage || snapshot.DocumentId != Document.DocumentId || snapshot.Pages != Document.Pages) return;
             _searchSnapshot = snapshot;
             _refreshingSearch = true;
             SearchResultsList.ItemsSource = results.Matches;
             var prior = continuation?.Match ?? selected;
-            var match = results.Matches.FirstOrDefault(m => m.PageId == prior?.PageId && m.ObjectId == prior.ObjectId && m.IsRegion == prior.IsRegion);
+            var match = results.Matches.FirstOrDefault(m => m.PageId == prior?.PageId && m.ObjectId == prior.ObjectId && m.IsRegion == prior.IsRegion && m.Field == prior.Field);
             _searchOffset = match?.FirstOffset ?? 0;
             if (continuation is not null && !results.Matches.IsEmpty)
             {
                 var offset = match is null ? -1 : TextSearch.NextOffset(snapshot.Pages.First(p => p.Id == match.PageId), match,
-                    query, field, matchCase, continuation.Offset);
+                    query, matchCase, continuation.Offset);
                 if (offset >= 0) _searchOffset = offset;
                 else
                 {
@@ -113,8 +116,9 @@ public sealed partial class MainWindow
                 SearchResultsList.ScrollIntoView(match);
                 RevealSearchMatch(match);
             }
-            SearchStatus.Text = $"พบ {results.Occurrences} จุด ใน {results.Frames} กรอบ" +
-                (results.Frames > TextSearch.DisplayLimit ? $" · แสดง {TextSearch.DisplayLimit} กรอบแรก · แทนที่ทั้งหมดรวมผลที่ไม่แสดง" : "");
+            var unit = field == SearchField.Both ? "รายการ" : "กรอบ";
+            SearchStatus.Text = $"พบ {results.Occurrences} จุด ใน {results.Frames} {unit}" +
+                (results.Frames > TextSearch.DisplayLimit ? $" · แสดง {TextSearch.DisplayLimit} {unit}แรก · แทนที่ทั้งหมดรวมผลที่ไม่แสดง" : "");
             ReplaceAllButton.Tag = results.Frames;
         }
         catch (OperationCanceledException) { }
@@ -132,7 +136,7 @@ public sealed partial class MainWindow
         ReplaceOneButton.IsEnabled = ReplaceNextButton.IsEnabled = ready && SearchResultsList.SelectedItem is TextMatch;
         ReplaceAllButton.IsEnabled = ready && ReplaceAllButton.Tag is int count && count > 0;
         SearchPreviousButton.IsEnabled = SearchNextButton.IsEnabled = ready && SearchResultsList.ItemCount > 0;
-        SearchQuery.IsEnabled = SearchFieldInput.IsEnabled = SearchMatchCase.IsEnabled = SearchReplacement.IsEnabled = !_replacingText;
+        SearchScopeInput.IsEnabled = SearchQuery.IsEnabled = SearchFieldInput.IsEnabled = SearchMatchCase.IsEnabled = SearchReplacement.IsEnabled = !_replacingText;
     }
 
     private void SearchReplacementChanged(object? sender, TextChangedEventArgs e) => RefreshSearchActions();
@@ -149,8 +153,22 @@ public sealed partial class MainWindow
     private void RefreshSearchHighlight()
     {
         var match = SearchResultsList.SelectedItem as TextMatch;
+        SearchHint.Text = "เลือกผลเพื่อไปยังกรอบ · F3 ถัดไป · Shift+F3 ย้อนกลับ";
+        if (match is not null && _searchSnapshot is { } snapshot && SearchQuery.Text is { Length: > 0 } query)
+        {
+            var page = snapshot.Pages.First(p => p.Id == match.PageId);
+            var value = TextSearch.MatchValue(page, match);
+            if (value is not null && _searchOffset + query.Length <= value.Length)
+            {
+                var start = Math.Max(0, _searchOffset - 16);
+                var end = _searchOffset + query.Length;
+                var before = value[start.._searchOffset];
+                var after = value[end..Math.Min(end + 16, value.Length)];
+                SearchHint.Text = $"{before}【{value[_searchOffset..end]}】{after}".Replace('\n', ' ').Replace('\r', ' ');
+            }
+        }
         Canvas.SetSearchHighlight(SearchPane.IsVisible ? SearchQuery.Text ?? "" : "", (SearchField)SearchFieldInput.SelectedIndex,
-            SearchMatchCase.IsChecked == true, match?.ObjectId, _searchOffset);
+            SearchMatchCase.IsChecked == true, match?.ObjectId, _searchOffset, match?.Field);
     }
 
     private void RevealSearchMatch(TextMatch match)
@@ -172,9 +190,24 @@ public sealed partial class MainWindow
     {
         if (!SearchNextButton.IsEnabled || SearchResultsList.ItemCount == 0) return;
         var index = SearchResultsList.SelectedIndex;
-        SearchResultsList.SelectedIndex = index < 0 ? (direction > 0 ? 0 : SearchResultsList.ItemCount - 1)
-            : (index + direction + SearchResultsList.ItemCount) % SearchResultsList.ItemCount;
-        SearchResultsList.ScrollIntoView(SearchResultsList.SelectedItem!);
+        var rows = SearchResultsList.Items;
+        var query = SearchQuery.Text ?? "";
+        if (query.Length == 0 || _searchSnapshot is not { } snapshot) return;
+        var backwards = direction < 0;
+        int Offset(TextMatch row, int start) => TextSearch.NextOffset(snapshot.Pages.First(p => p.Id == row.PageId),
+            row, query, SearchMatchCase.IsChecked == true, start, backwards);
+
+        var offset = index < 0 ? -1 : Offset((TextMatch)rows[index]!, backwards ? _searchOffset : _searchOffset + query.Length);
+        if (offset < 0)
+            index = index < 0 ? (backwards ? rows.Count - 1 : 0) : (index + direction + rows.Count) % rows.Count;
+        var match = (TextMatch)rows[index]!;
+        _searchOffset = offset >= 0 ? offset : backwards ? Offset(match, int.MaxValue) : match.FirstOffset;
+        _refreshingSearch = true;
+        SearchResultsList.SelectedIndex = index;
+        _refreshingSearch = false;
+        SearchResultsList.ScrollIntoView(match);
+        RefreshSearchHighlight();
+        RevealSearchMatch(match);
     }
 
     private async void ReplaceOneClicked(object? sender, RoutedEventArgs e)
@@ -193,15 +226,16 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         var query = SearchQuery.Text ?? ""; var replacement = SearchReplacement.Text ?? "";
         var field = (SearchField)SearchFieldInput.SelectedIndex; var matchCase = SearchMatchCase.IsChecked == true;
+        var pageId = _searchedPage;
         var row = SearchResultsList.SelectedIndex;
         SearchContinuation? continuation = null;
         _replacingText = true; RefreshSearchActions();
         try
         {
-            var plan = await Task.Run(() => TextSearch.PrepareReplacement(snapshot, query, replacement, field, matchCase, only, singleOffset: singleOffset));
+            var plan = await Task.Run(() => TextSearch.PrepareReplacement(snapshot, query, replacement, field, matchCase, only, singleOffset: singleOffset, pageId: pageId));
             if (_closed || snapshot.DocumentId != Document.DocumentId) return;
             if (_fileOperation || _importing || Canvas.IsEditingSelection || !WorkspaceSurface.IsEffectivelyEnabled ||
-                snapshot.Pages != Document.Pages)
+                snapshot.Pages != Document.Pages || pageId != SearchPage)
                 NotifyObsolete(Controls.ToastActivity.Replace, "ยังไม่ได้แทนที่ข้อความ", "งานเปลี่ยนระหว่างเตรียมแทนที่ ค้นหาแล้วลองใหม่");
             else if (plan.Frames == 0)
             {

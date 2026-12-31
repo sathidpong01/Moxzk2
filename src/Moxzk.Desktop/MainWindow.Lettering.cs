@@ -125,6 +125,38 @@ public sealed partial class MainWindow
         return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory, fontFamily);
     }
 
+    private void FrameShortcut(Key key)
+    {
+        var fromLayers = ObjectPicker.IsKeyboardFocusWithin;
+        if (key is Key.C or Key.X)
+            Document.CopyFrames(cut: key == Key.X);
+        else if (Document.PasteFrames(duplicate: key == Key.D))
+        {
+            Canvas.SetPaintTool(PaintTool.None);
+            Canvas.AddMode = Canvas.PanMode = false;
+            Canvas.RegionMode = Document.SelectedRegionId != null || Document.HasRegionGroup;
+        }
+        if (fromLayers && ObjectPicker.IsEnabled) ObjectPicker.Focus();
+        else Canvas.Focus();
+    }
+
+    private void CopyStyleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Document.HasMultipleTexts || Document.SelectedText is null) return;
+        CommitPendingEdits();
+        Document.CopyStyle();
+        PasteStyleButton.IsEnabled = true;
+        StatusText.Text = "คัดลอกรูปแบบแล้ว · เลือกกรอบข้อความเพื่อวางรูปแบบ";
+    }
+
+    private void PasteStyleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!CanManagePages || Canvas.IsEditingSelection || !Document.HasCopiedStyle) return;
+        CommitPendingEdits();
+        var count = Document.PasteStyle();
+        StatusText.Text = count > 0 ? $"วางรูปแบบแล้ว {count} กรอบ · Ctrl+Z ย้อนทั้งชุด" : "กรอบที่เลือกใช้รูปแบบนี้อยู่แล้ว";
+    }
+
     private void ApplyTypographyClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { IsEnabled: true } button || !CanManagePages || Canvas.IsEditingSelection ||

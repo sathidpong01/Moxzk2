@@ -35,6 +35,10 @@ public static class LocalOcr
     private static readonly SerializedModel<TextRecognizer> RecognizerCache = new();
     private static bool _japaneseAssetsVerified;
     private static long _oneOcrRetryAt;
+    internal static bool ReleaseDownloadedModels() =>
+        OtherScripts.TryReleaseCache() && RecognizerCache.TryReleaseCache() &&
+        OcrScriptClassifier.ReleaseCachedModel() && JapaneseOcr.ReleaseCachedModel();
+
     internal static void ReleaseResources()
     {
         Latin.Dispose();

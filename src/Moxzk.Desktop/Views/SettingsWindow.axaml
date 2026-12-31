@@ -199,30 +199,42 @@
                   </StackPanel>
                   <Border Classes="dialog-card">
                     <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="24,132,*,Auto,26" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="24,125,*,Auto,Auto,26" ColumnSpacing="8">
                         <ui:EditorIcon Data="{StaticResource IconDetect}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="ตรวจกรอบ" VerticalAlignment="Center" FontWeight="Medium" />
-                        <TextBlock Grid.Column="2" Name="DetectorStatus" Classes="meta" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                          <TextBlock Name="DetectorStatus" Classes="meta" TextWrapping="Wrap" />
+                          <TextBlock Name="DetectorSize" Classes="meta" />
+                        </StackPanel>
+                        <Button Grid.Column="4" Name="DeleteDetector" Classes="Tertiary" Content="ลบ" AutomationProperties.Name="ลบโมเดลตรวจกรอบ" />
                         <Button Grid.Column="3" Name="InstallDetector" Classes="Tertiary" MinWidth="116" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลตรวจกรอบ" />
-                        <Button Grid.Column="4" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลตรวจกรอบ"
+                        <Button Grid.Column="5" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลตรวจกรอบ"
                                 ToolTip.Tip="ค้นหากรอบข้อความในภาพเพื่อเตรียมอ่านต้นฉบับ" />
                       </Grid>
                       <Border Classes="dialog-divider" />
-                      <Grid ColumnDefinitions="24,132,*,Auto,26" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="24,125,*,Auto,Auto,26" ColumnSpacing="8">
                         <ui:EditorIcon Data="{StaticResource IconClean}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="ลบข้อความ (LaMa)" VerticalAlignment="Center" FontWeight="Medium" />
-                        <TextBlock Grid.Column="2" Name="CleanModelStatus" Classes="meta" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                          <TextBlock Name="CleanModelStatus" Classes="meta" TextWrapping="Wrap" />
+                          <TextBlock Name="CleanSize" Classes="meta" />
+                        </StackPanel>
+                        <Button Grid.Column="4" Name="DeleteClean" Classes="Tertiary" Content="ลบ" AutomationProperties.Name="ลบโมเดลLaMa" />
                         <Button Grid.Column="3" Name="InstallClean" Classes="Tertiary" MinWidth="116" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลลบข้อความ LaMa" />
-                        <Button Grid.Column="4" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลลบข้อความ"
+                        <Button Grid.Column="5" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลลบข้อความ"
                                 ToolTip.Tip="ลบข้อความในมาสก์และเติมภาพจากบริเวณรอบ ๆ" />
                       </Grid>
                       <Border Classes="dialog-divider" />
-                      <Grid ColumnDefinitions="24,132,*,Auto,26" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="24,125,*,Auto,Auto,26" ColumnSpacing="8">
                         <ui:EditorIcon Data="{StaticResource IconInstallReader}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="อ่านหลายภาษา" VerticalAlignment="Center" FontWeight="Medium" />
-                        <TextBlock Grid.Column="2" Name="AutoOcrStatus" Classes="meta" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                          <TextBlock Name="AutoOcrStatus" Classes="meta" TextWrapping="Wrap" />
+                          <TextBlock Name="AutoOcrSize" Classes="meta" />
+                        </StackPanel>
+                        <Button Grid.Column="4" Name="DeleteAutoOcr" Classes="Tertiary" Content="ลบ" AutomationProperties.Name="ลบโมเดลAuto OCR" />
                         <Button Grid.Column="3" Name="InstallAutoOcr" Classes="Tertiary" MinWidth="116" Content="เตรียมตัวอ่าน" HorizontalAlignment="Stretch" />
-                        <Button Grid.Column="4" Name="AutoOcrHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ภาษาและการดาวน์โหลดตัวอ่าน" />
+                        <Button Grid.Column="5" Name="AutoOcrHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ภาษาและการดาวน์โหลดตัวอ่าน" />
                       </Grid>
                     </StackPanel>
                   </Border>
@@ -240,6 +252,10 @@
                         <ToggleSwitch Grid.Column="2" Name="GpuEnabledInput" OnContent="" OffContent="" MinWidth="0" IsEnabled="False" AutomationProperties.Name="ใช้ NVIDIA GPU" />
                       </Grid>
                       <Border Classes="dialog-divider" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Name="GpuSize" Classes="meta" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Name="DeleteGpu" Classes="Tertiary" Content="ถอนชุด GPU" />
+                      </Grid>
                       <TextBlock Name="GpuStatusText" Text="กำลังตรวจความพร้อม" Classes="meta" TextWrapping="Wrap" />
                       <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
                         <Button Name="InstallGpu" Classes="Tertiary" Content="ดาวน์โหลดชุด GPU" />
@@ -274,6 +290,14 @@
                         </StackPanel>
                         <Button Grid.Column="1" Name="OpenStorage" Classes="Tertiary" Content="เปิดโฟลเดอร์" VerticalAlignment="Center" />
                       </Grid>
+                      <Border Classes="dialog-divider" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="แคชขั้นตอนการทำงาน" FontWeight="Medium" />
+                          <TextBlock Name="WorkflowSize" Classes="meta" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Name="ClearWorkflowCache" Classes="Tertiary" Content="ล้างแคชเก่า" />
+                      </Grid>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -282,12 +306,19 @@
           </Border>
         </Grid>
         <Border Grid.Row="1" Classes="dialog-footer">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Grid Name="SettingsFooter" ColumnDefinitions="Auto,*" ColumnSpacing="12">
             <Button Name="SettingsToastHistory" Classes="icon" VerticalAlignment="Center"
                     ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
               <ui:EditorIcon Data="{StaticResource IconReport}" />
             </Button>
             <ContentControl Grid.Column="1" Name="Footer" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Name="StorageConfirmation" Classes="dialog-footer" IsVisible="False">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <TextBlock Name="StorageQuestion" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Name="CancelStorage" Classes="Tertiary" Content="ยกเลิก" />
+            <Button Grid.Column="2" Name="ConfirmStorage" Theme="{DynamicResource SolidButton}" Classes="Danger" Content="ยืนยันการลบ" />
           </Grid>
         </Border>
       </Grid>

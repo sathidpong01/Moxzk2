@@ -288,9 +288,9 @@ internal static class StoryBibleChecks
 
             var qaRoute = ModelRouting.Route(TranslationModelRole.OcrTriageAndQa, new TranslationPreferences("gemini-3.8-flash", "th", "high"));
             var txRoute = ModelRouting.Route(TranslationModelRole.DialogueTranslation, new TranslationPreferences("gemini-3.8-flash", "th", "medium"));
-            Check(qaRoute.Effort == "low" && qaRoute.Model.Contains("lite", StringComparison.OrdinalIgnoreCase) &&
+            Check(qaRoute.Effort == "low" && qaRoute.Model == "gemini-3.8-flash" &&
                   txRoute.Model == "gemini-3.8-flash" && txRoute.Effort == "medium",
-                "ModelRouting must route OCR/QA to fast low-effort model and dialogue translation to language model.");
+                "ModelRouting must honor the selected model for OCR/QA at low effort and dialogue translation to language model.");
 
             // 3. Stateless window partitioning & launcher script.
             var ids35 = Enumerable.Range(0, 35).Select(_ => Guid.NewGuid()).ToArray();

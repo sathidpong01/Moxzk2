@@ -18,7 +18,7 @@ internal sealed class McpPipeClient
         if (!Directory.Exists(dir)) return Array.Empty<McpWindowRecord>();
 
         IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(dir, "*.json", SearchOption.TopDirectoryOnly); }
+        try { files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Array.Empty<McpWindowRecord>(); }
 
         var entries = new List<(McpWindowRecord Entry, DateTimeOffset LastActive)>();
@@ -30,8 +30,18 @@ internal sealed class McpPipeClient
                 using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 entry = JsonSerializer.Deserialize<McpWindowRecord>(stream, McpProtocol.WireJson);
             }
-            catch { continue; }
-            if (entry is null || string.IsNullOrWhiteSpace(entry.PipeName) || entry.Pid <= 0 || !IsProcessAlive(entry.Pid)) continue;
+            catch (JsonException) { Prune(file, corrupt: true); continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            if (entry is null || string.IsNullOrWhiteSpace(entry.PipeName) || entry.Pid <= 0)
+            {
+                Prune(file, corrupt: true);
+                continue;
+            }
+            if (!IsProcessAlive(entry.Pid))
+            {
+                Prune(file, corrupt: false, entry.Pid);
+                continue;
+            }
             entries.Add((entry, DateTimeOffset.TryParse(entry.LastActiveUtc, out var ts) ? ts : DateTimeOffset.MinValue));
         }
 
@@ -122,6 +132,20 @@ internal sealed class McpPipeClient
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { return false; }
+    }
+
+    private static void Prune(string file, bool corrupt, int? expectedPid = null)
+    {
+        try
+        {
+            var name = Path.GetFileNameWithoutExtension(file).Split('-');
+            if (name.Length != 2 || !int.TryParse(name[0], out var pid) || pid <= 0 ||
+                !Guid.TryParseExact(name[1], "N", out _) || expectedPid is { } expected && pid != expected ||
+                File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint)) return;
+            if (corrupt && (File.GetLastWriteTimeUtc(file) > DateTime.UtcNow.AddDays(-1) || IsProcessAlive(pid))) return;
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static bool IsProcessAlive(int pid)

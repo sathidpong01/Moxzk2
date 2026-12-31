@@ -403,7 +403,7 @@ public sealed partial class MainWindow
         }).ToArray();
         if (entries.SequenceEqual(updated)) return;
         var refreshing = _refreshing; _refreshing = true;
-        try { PageList.ItemsSource = updated; PageList.SelectedItem = updated.FirstOrDefault(p => p.Id == Document.SelectedPageId); }
+        try { SetPageRows(updated); }
         finally { _refreshing = refreshing; }
     }
 

@@ -91,6 +91,46 @@ internal static class SkiaBuffers
     internal static void RecordDecode() => Interlocked.Increment(ref _decodeCount);
     internal static void ResetDecodeCount() => Interlocked.Exchange(ref _decodeCount, 0);
 
+    internal static SKBitmap DecodeRawPixels(SKCodec codec)
+    {
+        var pixels = new SKBitmap(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        try
+        {
+            RecordDecode();
+            if (codec.GetPixels(pixels.Info, pixels.GetPixels()) != SKCodecResult.Success)
+                throw new InvalidDataException("ข้อมูลภาพไม่ครบหรือเสียหาย");
+            return pixels;
+        }
+        catch { pixels.Dispose(); throw; }
+    }
+
+    internal static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin)
+    {
+        var w = source.Width;
+        var h = source.Height;
+        var swap = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+        var target = new SKBitmap(swap ? h : w, swap ? w : h, source.ColorType, source.AlphaType);
+        try
+        {
+            using var canvas = new SKCanvas(target);
+            canvas.SetMatrix(origin switch
+            {
+                SKEncodedOrigin.TopRight => new SKMatrix(-1, 0, w, 0, 1, 0, 0, 0, 1),
+                SKEncodedOrigin.BottomRight => new SKMatrix(-1, 0, w, 0, -1, h, 0, 0, 1),
+                SKEncodedOrigin.BottomLeft => new SKMatrix(1, 0, 0, 0, -1, h, 0, 0, 1),
+                SKEncodedOrigin.LeftTop => new SKMatrix(0, 1, 0, 1, 0, 0, 0, 0, 1),
+                SKEncodedOrigin.RightTop => new SKMatrix(0, -1, h, 1, 0, 0, 0, 0, 1),
+                SKEncodedOrigin.RightBottom => new SKMatrix(0, -1, h, -1, 0, w, 0, 0, 1),
+                SKEncodedOrigin.LeftBottom => new SKMatrix(0, 1, 0, -1, 0, w, 0, 0, 1),
+                _ => SKMatrix.Identity
+            });
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawBitmap(source, 0, 0);
+            return target;
+        }
+        catch { target.Dispose(); throw; }
+    }
+
     internal static SKBitmap? DecodeBitmap(ReadOnlyMemory<byte> data)
     {
         RecordDecode();

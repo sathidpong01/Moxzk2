@@ -131,6 +131,14 @@ internal static class AssistantCliLauncher
                 }
             """;
 
+    private static string RunStart(Guid? id) => id is not { } runId ? "" : $$"""
+        $env:MOXZK_ASSISTANT_RUN = '{{runId}}'
+        $statePath = '{{Escape(AssistantSession.StatePath(runId))}}'
+        $started = [Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().Ticks
+        [IO.File]::WriteAllText($statePath, "$PID|$started")
+        if ([IO.File]::Exists("$statePath.stop")) { exit 0 }
+        """;
+
     private static string BuildLaunchScript(AssistantLaunchOptions options, string promptPath)
     {
         var workDir = Escape(options.WorkingDirectory);
@@ -139,9 +147,7 @@ internal static class AssistantCliLauncher
         var modelId = string.IsNullOrWhiteSpace(options.ModelId) ? null : Escape(options.ModelId.Trim());
         var effort = Escape(string.IsNullOrWhiteSpace(options.Effort) ? "medium" : options.Effort.Trim());
         var title = Escape(string.IsNullOrWhiteSpace(options.ProjectTitle) ? "Moxzk" : options.ProjectTitle.Trim());
-        var runStart = options.RunId is { } runId
-            ? $"$env:MOXZK_ASSISTANT_RUN = '{runId}'\r\n$statePath = '{Escape(AssistantSession.StatePath(runId))}'\r\n[IO.File]::WriteAllText($statePath, [string]$PID)"
-            : "";
+        var runStart = RunStart(options.RunId);
         var runEnd = options.RunId.HasValue
             ? "    $result = if ($completed) { 'done' } else { 'failed' }\r\n    [IO.File]::WriteAllText($statePath, $result)\r\n    Remove-Item Env:MOXZK_ASSISTANT_RUN -ErrorAction SilentlyContinue"
             : "";
@@ -192,9 +198,7 @@ internal static class AssistantCliLauncher
         var modelId = string.IsNullOrWhiteSpace(options.ModelId) ? null : Escape(options.ModelId.Trim());
         var effort = Escape(string.IsNullOrWhiteSpace(options.Effort) ? "medium" : options.Effort.Trim());
         var title = Escape(string.IsNullOrWhiteSpace(options.ProjectTitle) ? "Moxzk" : options.ProjectTitle.Trim());
-        var runStart = options.RunId is { } runId
-            ? $"$env:MOXZK_ASSISTANT_RUN = '{runId}'\r\n$statePath = '{Escape(AssistantSession.StatePath(runId))}'\r\n[IO.File]::WriteAllText($statePath, [string]$PID)"
-            : "";
+        var runStart = RunStart(options.RunId);
         var runEnd = options.RunId.HasValue
             ? "    $result = if ($completed) { 'done' } else { 'failed' }\r\n    [IO.File]::WriteAllText($statePath, $result)\r\n    Remove-Item Env:MOXZK_ASSISTANT_RUN -ErrorAction SilentlyContinue"
             : "";
