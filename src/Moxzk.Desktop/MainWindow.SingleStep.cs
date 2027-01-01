@@ -12,7 +12,6 @@ public sealed partial class MainWindow
         GuidedSingleStep.IsVisible = !Document.Pages.IsEmpty;
         GuidedSingleStep.IsEnabled = !active && !busy && !blocked && BatchAvailable && count > 0;
         var scope = GuidedScope.SelectedIndex switch { 1 => "หน้านี้", 2 => "หน้าที่เลือก", _ => "ทั้งเรื่อง" };
-        GuidedReflow.Header = $"จัดไทยตามบอลลูน · {scope} {count} หน้า";
         GuidedSingleScope.Header = $"{scope} · {count} หน้า";
         GuidedSingleRead.Header = GuidedRecipe.Reader switch
         {
@@ -24,13 +23,14 @@ public sealed partial class MainWindow
         var googleReadBlocked = GuidedRecipe.Reader == ReadingEngine.Google && !IsGoogleApiEnabled;
         GuidedSingleRead.IsEnabled = !googleReadBlocked;
         ToolTip.SetTip(GuidedSingleRead, googleReadBlocked ? "ปิด Google Gemini API อยู่ · เปิดใช้หรือเปลี่ยนวิธีอ่านเป็นในเครื่อง" : null);
-        GuidedSingleTranslate.Header = GuidedRecipe.Images == ImageInputMode.Page
+        GuidedSingleTranslate.Header = IsGoogleApiEnabled && GuidedRecipe.Images == ImageInputMode.Page
             ? "แปลภาษา · แนบภาพเต็มหน้าให้ Google" : "แปลภาษา · Google";
         GuidedSingleTranslate.IsEnabled = IsGoogleApiEnabled;
         ToolTip.SetTip(GuidedSingleTranslate, IsGoogleApiEnabled ? null : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
 
+        GuidedSingleAssistantSeparator.IsVisible = GuidedSingleAssistantPolish.IsVisible = IsMcpEnabled;
         GuidedSingleAssistantPolish.Header = polishCount > 0
-            ? $"ตรวจและจัดหน้าด้วยผู้ช่วย AI · {scope} {polishCount} หน้า"
+            ? $"ตรวจและจัดหน้าด้วยผู้ช่วย AI · {polishCount} หน้า"
             : "ตรวจและจัดหน้าด้วยผู้ช่วย AI";
         GuidedSingleAssistantPolish.IsEnabled = IsMcpEnabled && polishCount > 0 && !HasActiveAssistantSession && !_mcpBusy && !_launchingAssistant;
         ToolTip.SetTip(GuidedSingleAssistantPolish,

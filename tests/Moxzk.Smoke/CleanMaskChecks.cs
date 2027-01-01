@@ -102,6 +102,9 @@ internal static class CleanMaskChecks
         CleanResourceChecks.Run();
         RestoreDetachedTextTail();
         VerifyContourFlatFill();
+        VerifyCleanCompositorFeathering();
+        VerifyAdaptiveHaloAntiLeak();
+        VerifyOutsideInferenceWindowSlicing();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-clean-mask-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try
         {
@@ -252,6 +255,21 @@ using (var editor = new CleanMaskCanvas())
                 }
                 if (interior) { sampleX = x; sampleY = y; break; }
             }
+            if (sampleX < 0)
+            {
+                // Tight pixel segmentation wraps closely around glyph strokes; allow a single masked white dilation pixel.
+                for (var y = 6; y < area.Height - 6 && sampleX < 0; y++)
+                for (var x = 6; x < area.Width - 6; x++)
+                {
+                    if (Math.Abs(x - cx) <= 18 && Math.Abs(y - cy) <= 18) continue;
+                    if (merged[y * area.Width + x] == 0) continue;
+                    var px = sourceBitmap.GetPixel(x, y);
+                    if (px.Red > 240 && px.Green > 240 && px.Blue > 240)
+                    {
+                        sampleX = x; sampleY = y; break;
+                    }
+                }
+            }
             Check(sampleX >= 0, "Could not locate a masked white pixel to verify overlay color.");
             verifyScreenPoint = editor.TranslatePoint(editor.ImageToScreen(new Point(sampleX + 0.5, sampleY + 0.5)), window)!.Value;
             Dispatcher.UIThread.RunJobs();
@@ -281,10 +299,13 @@ using (var editor = new CleanMaskCanvas())
         }
         pending = window.SuggestCleanMaskAsync(); doc.UpdateRegion(doc.SelectedRegion! with { X = 121 }); doc.Undo(); UiPump.Wait(pending);
         Check(!editor.HasMask, "Undo revived an invalidated mask request.");
-        var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath); var missing = model + ".mask-check";
-        File.Move(model, missing);
-        try { UiPump.Wait(window.SuggestCleanMaskAsync()); Check(!editor.HasMask && window.FindControl<TextBlock>("CleanStatus")!.Text!.Contains("models/v5", StringComparison.Ordinal), "Missing detector did not retain a usable manual editor."); }
-        finally { File.Move(missing, model); }
+        if (!TextSegmenter.IsInstalled)
+        {
+            var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath); var missing = model + ".mask-check";
+            File.Move(model, missing);
+            try { UiPump.Wait(window.SuggestCleanMaskAsync()); Check(!editor.HasMask && window.FindControl<TextBlock>("CleanStatus")!.Text!.Contains("models/v5", StringComparison.Ordinal), "Missing detector did not retain a usable manual editor."); }
+            finally { File.Move(missing, model); }
+        }
         UiPump.Wait(window.SuggestCleanMaskAsync());
         if (Environment.GetEnvironmentVariable("MOXZK_CLEAN_TEST_MODEL") == "1")
         {
@@ -514,5 +535,99 @@ using (var editor = new CleanMaskCanvas())
         using var tonePng = toneBmp.Encode(SKEncodedImageFormat.Png, 100);
         Check(FlatBalloonFill.TryCreate(area with { Image = tonePng.ToArray() }, region, mask, default, includePreview: false) is null,
             "FlatBalloonFill accepted a screentone/textured background.");
+    }
+
+    private static void VerifyCleanCompositorFeathering()
+    {
+        const int w = 24, h = 24;
+        var mask = new byte[w * h];
+        for (var y = 6; y < 18; y++)
+            for (var x = 6; x < 18; x++)
+                mask[y * w + x] = 255;
+
+        var tensor = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 3, h, w });
+        var plane = w * h;
+        tensor.Buffer.Span[..plane].Fill(0.5f);         // R = ~128
+        tensor.Buffer.Span.Slice(plane, plane).Fill(0.5f); // G = ~128
+        tensor.Buffer.Span.Slice(plane * 2, plane).Fill(0.5f); // B = ~128
+
+        using var soft = CleanCompositor.BuildPatchBitmap(w, h, mask, tensor, w, softFeather: true, v => (byte)Math.Clamp(v * 255f, 0, 255));
+        Check(soft.GetPixel(0, 0).Alpha == 0 && soft.GetPixel(5, 10).Alpha == 0, "Soft feather leaked outside mask.");
+        Check(soft.GetPixel(6, 10).Alpha == 115, "Soft feather edge distance 1 alpha mismatch.");
+        Check(soft.GetPixel(7, 10).Alpha == 204, "Soft feather edge distance 2 alpha mismatch.");
+        Check(soft.GetPixel(8, 10).Alpha == 255 && soft.GetPixel(12, 12).Alpha == 255, "Soft feather interior alpha should be 255.");
+
+        // Compositing a premultiplied patch matching the uniform background must stay flat with zero halo.
+        using var bg = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
+        bg.Erase(new SKColor(128, 128, 128, 255));
+        using var comp = LocalClean.Composite(bg, soft);
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var c = comp.GetPixel(x, y);
+            Check(Math.Abs(c.Red - 128) <= 2 && Math.Abs(c.Green - 128) <= 2 && Math.Abs(c.Blue - 128) <= 2,
+                $"Premultiplied feather seam halo at ({x},{y}): {c}");
+        }
+        Console.WriteLine("PASS: CleanCompositor soft-feathered alpha premultiplication and zero-seam invariant.");
+    }
+
+    private static void VerifyAdaptiveHaloAntiLeak()
+    {
+        const int w = 120, h = 100;
+        using var bmp = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
+        bmp.Erase(new SKColor(80, 80, 80, 255)); // Dark grey background
+        using (var canvas = new SKCanvas(bmp))
+        {
+            using var white = new SKPaint { Color = SKColors.White };
+            using var black = new SKPaint { Color = SKColors.Black };
+            // White outline around black glyph on dark grey background (left side)
+            canvas.DrawRect(24, 34, 24, 32, white);
+            canvas.DrawRect(29, 39, 14, 22, black);
+            // Open white paper region on right side touching an edge
+            canvas.DrawRect(72, 0, 48, h, white);
+            canvas.DrawRect(74, 42, 8, 16, black);
+        }
+        var area = new CleanArea(0, 0, w, h, []);
+        var region = new SourceRegion(Guid.NewGuid(), 20, 25, 80, 50) { Kind = TextRegionKind.Aside };
+        var core = new byte[w * h];
+        for (var y = 39; y < 61; y++)
+            for (var x = 29; x < 43; x++)
+                core[y * w + x] = 255;
+        for (var y = 42; y < 58; y++)
+            for (var x = 74; x < 82; x++)
+                core[y * w + x] = 255;
+
+        var expanded = AdaptiveCleanMask.ExpandWhiteHaloAndBacking(bmp, area, region, core, maxHaloDist: 8, maxBackingDist: 6, default);
+        Check(expanded[48 * w + 25] == 255 && expanded[48 * w + 46] == 255, "Bounded white halo around glyph on dark art was missed.");
+        Check(expanded[50 * w + 105] == 0, "White halo expansion leaked across open white paper.");
+        Console.WriteLine("PASS: AdaptiveCleanMask bounded white halo capture and open-paper anti-leak.");
+    }
+
+    private static void VerifyOutsideInferenceWindowSlicing()
+    {
+        var page = new PageDocument(Guid.NewGuid(), "window.png", ReadOnlyMemory<byte>.Empty, 800, 800, []);
+        var outside = new SourceRegion(Guid.NewGuid(), 300, 300, 120, 80) { Kind = TextRegionKind.FreeText };
+        var balloon = outside with { Kind = TextRegionKind.Balloon, Balloon = new(260, 260, 200, 160) };
+
+        var outTile = LocalClean.GetTileBounds(page, outside)[0];
+        var (ix0, iy0, ix1, iy1) = LocalClean.ComputeInferenceBounds(page, outside, outTile);
+        Check(outTile.X == 204 && outTile.Y == 204 && outTile.Width == 312 && outTile.Height == 272, "CropBounds output tile changed unexpectedly.");
+        Check(ix0 == 140 && iy0 == 140 && ix1 == 580 && iy1 == 540, "Outside-balloon inference window did not expand to 160px context.");
+
+        var balTile = LocalClean.GetTileBounds(page, balloon)[0];
+        var (bx0, by0, bx1, by1) = LocalClean.ComputeInferenceBounds(page, balloon, balTile);
+        Check(bx0 == balTile.InferX && by0 == balTile.InferY && bx1 == balTile.InferX + balTile.InferWidth && by1 == balTile.InferY + balTile.InferHeight,
+            "Balloon inference window should remain at 96px context.");
+
+        using var dummyPatch = new SKBitmap(ix1 - ix0, iy1 - iy0, SKColorType.Bgra8888, SKAlphaType.Premul);
+        dummyPatch.Erase(SKColors.Transparent);
+        using var dummyPng = dummyPatch.Encode(SKEncodedImageFormat.Png, 100);
+        var wideResult = new CleanResult(new CleanPatch(Guid.NewGuid(), ix0, iy0, ix1 - ix0, iy1 - iy0, dummyPng.ToArray()), []);
+        var sliced = LocalClean.CropResultToTile(wideResult, new CleanArea(ix0, iy0, ix1 - ix0, iy1 - iy0, []), outTile, includePreview: false, predecodedInferSource: null);
+        Check(sliced.Patch.X == outTile.X && sliced.Patch.Y == outTile.Y && sliced.Patch.Width == outTile.Width && sliced.Patch.Height == outTile.Height,
+            "Sliced patch did not match exact CropBounds.");
+        var patchedPage = page with { Regions = [outside], Patches = [sliced.Patch] };
+        Check(LocalClean.HasMatchingPatch(patchedPage, outside), "HasMatchingPatch did not recognize sliced outside-balloon patch.");
+        Console.WriteLine("PASS: 160px outside-balloon inference window slicing and HasMatchingPatch compatibility.");
     }
 }

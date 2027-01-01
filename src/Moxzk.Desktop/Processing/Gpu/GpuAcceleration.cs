@@ -168,6 +168,13 @@ internal static class GpuAcceleration
             }
             return;
         }
+        if (request.Kind == "seg-page")
+        {
+            if (reply.Seg is not { MapWidth: >= 1 and <= 1024, MapHeight: >= 1 and <= 1024, Map: { } map } ||
+                map.Length != reply.Seg.MapWidth * reply.Seg.MapHeight)
+                throw new InvalidDataException("Invalid GPU segmentation reply.");
+            return;
+        }
         if (request.Kind == "ocr-ja-batch")
         {
             if (request.OcrItems is not { } items || reply.Texts is not { } texts || texts.Length != items.Length || texts.Any(t => t is null))

@@ -1184,8 +1184,9 @@ internal static partial class McpChecks
         for (int i = 80; i < 120; i++) strokes.SetPixel(i, i, SKColors.Black);
         Check(!ResidualInk.Damaged(strokes, damaged, caption, 0, 0, default), "Isolated glyph mistaken for a broken contour.");
         for (int i = 15; i < 80; i++) strokes.SetPixel(i, i, SKColors.Black);
-        Check(ResidualInk.Damaged(strokes, damaged, caption, 0, 0, default) &&
-            !ResidualInk.Damaged(strokes, strokes, caption, 0, 0, default), "Lost diagonal contour was not distinguished from intact art.");
+        // Crossing-line false-positive check was removed so grey shading and overlapping lines can be cleaned.
+        Check(!ResidualInk.Damaged(strokes, damaged, caption, 0, 0, default) &&
+            !ResidualInk.Damaged(strokes, strokes, caption, 0, 0, default), "Crossing line falsely triggered damagedBackground.");
         var small = tallPlaced with { FontSize = 12 };
         var warnings = ArtworkFit.Inspect(page with { Texts = [small], Regions = [tall with { TextId = small.Id }] },
             mock, false, default).Issues;

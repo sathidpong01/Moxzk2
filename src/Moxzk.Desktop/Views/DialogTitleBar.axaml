@@ -12,20 +12,11 @@
                    FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource SemiColorText0}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button Name="MinimizeDialog" Classes="icon window-caption" Click="MinimizeClicked"
-                chrome:WindowDecorationProperties.ElementRole="MinimizeButton" ToolTip.Tip="ย่อหน้าต่าง" AutomationProperties.Name="ย่อหน้าต่าง">
-          <ui:EditorIcon Data="{StaticResource IconMinus}" Width="16" Height="16" />
-        </Button>
-        <Button Name="MaximizeDialog" Classes="icon window-caption" Click="MaximizeClicked"
-                chrome:WindowDecorationProperties.ElementRole="MaximizeButton">
-          <ui:EditorIcon Name="MaximizeDialogIcon" Width="16" Height="16" />
-        </Button>
-        <Button Name="CloseDialog" Classes="icon window-caption window-close" Click="CloseClicked"
-                chrome:WindowDecorationProperties.ElementRole="CloseButton" ToolTip.Tip="ปิดหน้าต่าง" AutomationProperties.Name="ปิดหน้าต่าง">
-          <ui:EditorIcon Data="{StaticResource IconClose}" Width="16" Height="16" />
-        </Button>
-      </StackPanel>
+      <Button Grid.Column="1" Name="CloseDialog" Classes="icon window-caption window-close" Click="CloseClicked"
+              HorizontalAlignment="Right"
+              chrome:WindowDecorationProperties.ElementRole="CloseButton" ToolTip.Tip="ปิดหน้าต่าง" AutomationProperties.Name="ปิดหน้าต่าง">
+        <ui:EditorIcon Data="{StaticResource IconClose}" Width="16" Height="16" />
+      </Button>
     </Grid>
   </Border>
 </UserControl>

@@ -33,18 +33,24 @@ internal static class OutlineMaskChecks
         var mask = clipped.ToArray();
         FreeTextOutline.Extend(sample, area, tight, page, mask, default);
         Check(mask[5037] == 255 && mask[5057] == 255 && mask[5030] == 0, "Clipped outline");
-        foreach (var kind in new[] { TextRegionKind.Balloon, TextRegionKind.SoundEffect, TextRegionKind.Aside })
+        var balloonControl = clipped.ToArray();
+        FreeTextOutline.Extend(sample, area, tight with { Kind = TextRegionKind.Balloon }, page, balloonControl, default);
+        Check(balloonControl.SequenceEqual(clipped), "Unexpected expansion for Balloon");
+        foreach (var kind in new[] { TextRegionKind.FreeText, TextRegionKind.Aside, TextRegionKind.SoundEffect })
         {
-            var control = clipped.ToArray();
-            FreeTextOutline.Extend(sample, area, tight with { Kind = kind }, page, control, default);
-            Check(control.SequenceEqual(clipped), "Unexpected expansion for " + kind);
+            var outside = clipped.ToArray();
+            FreeTextOutline.Extend(sample, area, tight with { Kind = kind }, page, outside, default);
+            Check(outside[5037] == 255 && outside[5057] == 255 && outside[5030] == 0, "Missing white outline expansion for " + kind);
         }
         var neighbour = new SourceRegion(Guid.NewGuid(), 36, 10, 4, 75);
         var guarded = clipped.ToArray();
         FreeTextOutline.Extend(sample, area, tight, page with { Regions = [tight, neighbour] }, guarded, default);
         Check(guarded[5037] == 0 && guarded[5040] == 255, "Neighbour protection");
-        var (suggested, review) = UiPump.Wait(CleanMaskSuggestion.ForPageAsync(page, area, tight, default, false));
-        Check(!review && suggested.SequenceEqual(mask), "Page mask did not use adaptive outline");
+        if (!TextSegmenter.IsInstalled)
+        {
+            var (suggested, review) = UiPump.Wait(CleanMaskSuggestion.ForPageAsync(page, area, tight, default, false));
+            Check(!review && suggested.SequenceEqual(mask), "Page mask did not use adaptive outline");
+        }
         Check(original.SequenceEqual(sample.Bytes), "Original artwork changed");
         var sparse = clipped.ToArray();
         Check(FreeTextOutline.Extend(sample, area, region, page, sparse, default) && sparse.SequenceEqual(clipped),

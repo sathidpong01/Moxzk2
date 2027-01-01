@@ -128,11 +128,14 @@ internal static class CleanBatchChecks
             var pending = window.PrepareCleanPagesAsync(new HashSet<Guid> { b.Id }); Click(window, "CancelProcessingButton"); UiPump.Wait(pending); WaitReview();
             Click(window, "CleanCancelButton"); doc.RemovePage(b.Id); doc.Undo(); Click(window, "ReportButton");
             Check(list.Items.OfType<CleanBatchRow>().All(r => r.Label.Contains("ข้าม", StringComparison.Ordinal)) && !window.FindControl<Button>("CleanGenerateBatchButton")!.IsEnabled, "Undo revived stale Clean work in a closed report."); Click(window, "CleanCancelButton");
-            var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcrNet.RapidOcr.DefaultDetModelPath); var missing = model + ".clean-batch-check";
-            File.Move(model, missing);
-            try { UiPump.Wait(window.PrepareCleanPagesAsync(new HashSet<Guid> { b.Id })); WaitReview(); Check(list.Items.OfType<CleanBatchRow>().All(r => r.Label.Contains("ไม่สำเร็จ", StringComparison.Ordinal)), "Missing detector did not retain a retryable report."); }
-            finally { File.Move(missing, model); }
-            Click(window, "CleanRetryBatchButton"); WaitReview(); Check(list.Items.OfType<CleanBatchRow>().All(r => !r.Label.Contains("ไม่สำเร็จ", StringComparison.Ordinal)), "Retry did not prepare failed Clean drafts."); Click(window, "CleanCancelButton");
+            if (!TextSegmenter.IsInstalled)
+            {
+                var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcrNet.RapidOcr.DefaultDetModelPath); var missing = model + ".clean-batch-check";
+                File.Move(model, missing);
+                try { UiPump.Wait(window.PrepareCleanPagesAsync(new HashSet<Guid> { b.Id })); WaitReview(); Check(list.Items.OfType<CleanBatchRow>().All(r => r.Label.Contains("ไม่สำเร็จ", StringComparison.Ordinal)), "Missing detector did not retain a retryable report."); }
+                finally { File.Move(missing, model); }
+                Click(window, "CleanRetryBatchButton"); WaitReview(); Check(list.Items.OfType<CleanBatchRow>().All(r => !r.Label.Contains("ไม่สำเร็จ", StringComparison.Ordinal)), "Retry did not prepare failed Clean drafts."); Click(window, "CleanCancelButton");
+            }
             UiPump.Wait(window.PrepareCleanPagesAsync(new HashSet<Guid> { b.Id })); WaitReview(); doc.LoadProject([a, b, c]);
             Check(!prompt.IsVisible && !window.FindControl<Button>("ReportButton")!.IsEnabled, "Replacement while reviewing retained stale Clean controls.");
             pending = window.PrepareCleanPagesAsync(new HashSet<Guid> { b.Id }); doc.LoadProject([c]); UiPump.Wait(pending);

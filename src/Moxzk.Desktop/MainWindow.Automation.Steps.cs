@@ -343,7 +343,7 @@ public sealed partial class MainWindow
             Translation = new([.. outputs], memoryComplete ? memory : null, warnings), LetteringAppearances = appearances };
     }
 
-    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, bool IsTiled = false, string? Error = null, bool ReviewOutline = false, byte[]? Expected = null);
+    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, bool IsTiled = false, string? Error = null, bool ReviewOutline = false, byte[]? Expected = null, LocalClean.CleanTileBounds? OutputTile = null);
 
     private async Task<WorkflowPayload?> PrepareAutomationCleanAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
@@ -365,6 +365,24 @@ public sealed partial class MainWindow
 
         var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
         var timingLock = new object();
+
+        if (!TextSegmenter.IsInstalled && pending.Any(r => !r.IsBalloonTarget()))
+        {
+            try { await TextSegmenter.EnsureModelAsync(null, token).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or CleanException)
+            {
+                token.ThrowIfCancellationRequested();
+                // Keep cleaning with the bundled fallback if offline or download fails.
+            }
+        }
+
+        // Decode page artwork with existing patches once and run pixel text segmentation once per page.
+        using var pageBitmap = await Task.Run(() => SkiaBuffers.CropPageWithPatches(page, 0, 0, page.PixelWidth, page.PixelHeight, token), token);
+        var pageSeg = TextSegmenter.IsInstalled
+            ? await MeasureWorkflowAsync(() => TextSegmenter.SegmentPageAsync(page, pageBitmap, token),
+                elapsed => { lock (timingLock) job.Timing.Mask += elapsed; })
+            : null;
+
         // Overlap CPU mask preparation (item i+1) with GPU/LaMa cleaning (item i) while keeping strict region order.
         var channel = Channel.CreateBounded<PreparedCleanMask>(new BoundedChannelOptions(2)
         {
@@ -382,23 +400,38 @@ public sealed partial class MainWindow
                 foreach (var region in pending)
                 {
                     producerCts.Token.ThrowIfCancellationRequested();
-                    if (LocalClean.GetTileBounds(page, region).Length > 1)
+                    var tiles = LocalClean.GetTileBounds(page, region);
+                    if (tiles.Length > 1)
                     {
                         await channel.Writer.WriteAsync(new PreparedCleanMask(region, null, null, null, IsTiled: true), producerCts.Token).ConfigureAwait(false);
                         continue;
                     }
+                    var outputTile = tiles[0];
+                    var (ix0, iy0, ix1, iy1) = LocalClean.ComputeInferenceBounds(page, region, outputTile);
                     SKBitmap? areaBitmap = null;
                     try
                     {
-                        var area = await MeasureWorkflowAsync(() => LocalClean.PrepareAsync(page, region, producerCts.Token),
-                            elapsed => { lock (timingLock) job.Timing.Crop += elapsed; }).ConfigureAwait(false);
-                        areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), producerCts.Token).ConfigureAwait(false);
-                        var (mask, review) = await MeasureWorkflowAsync(() => CleanMaskSuggestion.ForPageAsync(page, area, region, producerCts.Token, false, areaBitmap),
+                        var area = await MeasureWorkflowAsync(() => Task.Run(() =>
+                        {
+                            producerCts.Token.ThrowIfCancellationRequested();
+                            var iw = ix1 - ix0;
+                            var ih = iy1 - iy0;
+                            var bmp = new SKBitmap(iw, ih, SKColorType.Bgra8888, SKAlphaType.Premul);
+                            using (var canvas = new SKCanvas(bmp))
+                            {
+                                canvas.Clear(SKColors.White);
+                                canvas.DrawBitmap(pageBitmap, new SKRect(ix0, iy0, ix1, iy1), new SKRect(0, 0, iw, ih));
+                            }
+                            using var png = bmp.Encode(SKEncodedImageFormat.Png, 100);
+                            return (Area: new CleanArea(ix0, iy0, iw, ih, png.ToArray()), Bitmap: bmp);
+                        }, producerCts.Token), elapsed => { lock (timingLock) job.Timing.Crop += elapsed; }).ConfigureAwait(false);
+                        areaBitmap = area.Bitmap;
+                        var (mask, review) = await MeasureWorkflowAsync(() => CleanMaskSuggestion.ForPageAsync(page, area.Area, region, pageSeg, pageBitmap, producerCts.Token, false, areaBitmap),
                             elapsed => { lock (timingLock) job.Timing.Mask += elapsed; }).ConfigureAwait(false);
                         var expected = mask.ToArray();
                         if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic) && areaBitmap is not null)
-                            await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, producerCts.Token), producerCts.Token).ConfigureAwait(false);
-                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, area, areaBitmap, mask, ReviewOutline: review, Expected: expected), producerCts.Token).ConfigureAwait(false);
+                            await Task.Run(() => ResidualInk.Refine(areaBitmap, area.Area, region, page, mask, producerCts.Token), producerCts.Token).ConfigureAwait(false);
+                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, area.Area, areaBitmap, mask, ReviewOutline: review, Expected: expected, OutputTile: outputTile), producerCts.Token).ConfigureAwait(false);
                         areaBitmap = null; // Ownership transferred to consumer.
                     }
                     catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
@@ -429,7 +462,7 @@ public sealed partial class MainWindow
                 }
                 if (item.IsTiled)
                 {
-                    var tiled = await PrepareTiledCleanRegionAsync(run, job, page, item.Region, includePreview, timingLock, token);
+                    var tiled = await PrepareTiledCleanRegionAsync(run, job, page, item.Region, pageSeg, pageBitmap, includePreview, timingLock, token);
                     if (tiled.Length > 0) entries.AddRange(tiled);
                     continue;
                 }
@@ -457,6 +490,8 @@ public sealed partial class MainWindow
         WorkflowJob job,
         PageDocument page,
         SourceRegion region,
+        PageSegmentationMap? pageSeg,
+        SKBitmap? pageBitmap,
         bool includePreview,
         object timingLock,
         CancellationToken token)
@@ -465,7 +500,7 @@ public sealed partial class MainWindow
         {
             var refine = run.McpStep || run.Recipe.Clean == StepPolicy.Automatic;
             var results = await MeasureWorkflowAsync(
-                () => LocalClean.CleanRegionAutoAsync(page, region, token, includePreview: includePreview, refineMask: refine),
+                () => LocalClean.CleanRegionAutoAsync(page, region, pageSeg, token, includePreview: includePreview, refineMask: refine, predecodedSource: pageBitmap),
                 elapsed => { lock (timingLock) job.Timing.Clean += elapsed; });
             if (results.Length == 0)
             {
@@ -561,9 +596,15 @@ public sealed partial class MainWindow
                         new CleanPatch(prior.PatchId, prior.X, prior.Y, prior.Width, prior.Height,
                             _automationCache!.Read(prior.PatchHash)), token), token);
             }
-            bool checkDamage = (run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
+            var isOutside = !region.IsBalloonTarget();
+            bool checkDamage = (run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && isOutside) &&
                 result.Backend != CleanBackend.FlatFill;
             var inspection = await Task.Run(() => ResidualInk.Inspect(area, region, result, token, areaBitmap, checkDamage, item.Expected), token);
+            if (isOutside && inspection.Residue && !inspection.Damaged && areaBitmap is not null)
+            {
+                result = await LocalClean.TryRetryOutsideResidueAsync(page, region, area, areaBitmap, mask, item.Expected!, result, includePreview, token);
+                inspection = await Task.Run(() => ResidualInk.Inspect(area, region, result, token, areaBitmap, checkDamage, item.Expected), token);
+            }
             if (inspection.Damaged)
             {
                 job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
@@ -580,9 +621,44 @@ public sealed partial class MainWindow
                 }
                 if (result.FellBackToCpu) job.Timing.GpuFallbacks++;
             }
-            return new WorkflowCleanDraft(region, area.X, area.Y, area.Width, area.Height,
-                await _automationCache!.PutAsync(area.Image, token),
-                await _automationCache.PutAsync(mask, token),
+            var draftArea = area;
+            var draftMask = mask;
+            if (item.OutputTile is { } outputTile &&
+                (area.X != outputTile.X || area.Y != outputTile.Y || area.Width != outputTile.Width || area.Height != outputTile.Height))
+            {
+                result = await Task.Run(() => LocalClean.CropResultToTile(result, area, outputTile, includePreview, areaBitmap), token);
+                var sliced = await Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    var ox = outputTile.X - area.X;
+                    var oy = outputTile.Y - area.Y;
+                    using var crop = new SKBitmap(outputTile.Width, outputTile.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+                    if (areaBitmap is not null)
+                    {
+                        using var canvas = new SKCanvas(crop);
+                        canvas.Clear(SKColors.White);
+                        canvas.DrawBitmap(areaBitmap, new SKRect(ox, oy, ox + outputTile.Width, oy + outputTile.Height), new SKRect(0, 0, outputTile.Width, outputTile.Height));
+                    }
+                    using var areaPng = crop.Encode(SKEncodedImageFormat.Png, 100);
+                    var subMask = new byte[outputTile.Width * outputTile.Height];
+                    for (var y = 0; y < outputTile.Height; y++)
+                    {
+                        var srcY = oy + y;
+                        if (srcY < 0 || srcY >= area.Height) continue;
+                        var copyX0 = Math.Max(0, -ox);
+                        var copyX1 = Math.Min(outputTile.Width, area.Width - ox);
+                        if (copyX1 <= copyX0) continue;
+                        mask.AsSpan(srcY * area.Width + (ox + copyX0), copyX1 - copyX0)
+                            .CopyTo(subMask.AsSpan(y * outputTile.Width + copyX0, copyX1 - copyX0));
+                    }
+                    return (Area: new CleanArea(outputTile.X, outputTile.Y, outputTile.Width, outputTile.Height, areaPng.ToArray()), Mask: subMask);
+                }, token);
+                draftArea = sliced.Area;
+                draftMask = sliced.Mask;
+            }
+            return new WorkflowCleanDraft(region, draftArea.X, draftArea.Y, draftArea.Width, draftArea.Height,
+                await _automationCache!.PutAsync(draftArea.Image, token),
+                await _automationCache.PutAsync(draftMask, token),
                 await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
                 !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token),
                 result.Patch.Id, Residue: inspection.Residue,

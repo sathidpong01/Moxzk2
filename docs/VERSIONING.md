@@ -1,15 +1,15 @@
-# Avalonia preview version and packaging
+# Avalonia version and packaging
 
-The Windows application is named **Moxzk** and its first local development preview is **2.5.0-preview.1**. Python projects/settings are outside its compatibility contract. Current `.moxzk` format and supported readers are documented in [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+The Windows application is named **Moxzk** and the stable Avalonia release line starts at **3.0.0**. Python projects/settings are outside its compatibility contract. Current `.moxzk` format and supported readers are documented in [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
 ## One release number
 
-`Directory.Build.props` owns the SemVer release number. Use a patch for compatible fixes, a minor version for compatible features, and a major version for a breaking supported application/data contract. Keep the preview suffix until native/owner acceptance supports a stable release. Do not maintain a second number in an installer or CI file.
+`Directory.Build.props` owns the SemVer release number. Use a patch for compatible fixes, a minor version for compatible features, and a major version for a breaking supported application/data contract. Do not maintain a second number in an installer or CI file.
 
 `packaging/build.ps1` requires full Git history and derives the build number from `git rev-list --count HEAD`. For build N:
 
-- Display version: `2.5.0-preview.1+build.N`.
-- Windows numeric file version: `2.5.0.N` (each component must fit 0–65535).
+- Display version: `3.0.0+build.N`.
+- Windows numeric file version: `3.0.0.N` (each component must fit 0–65535).
 - Informational version: display version plus `.g<commit>` and `.dirty` for an uncommitted tree.
 - ZIP/installer names include the display version, `win-x64`, and `-dirty` when applicable. `package.json` records the full source commit and payload/artifact hashes.
 
@@ -23,9 +23,9 @@ Optional CUDA support is an on-demand per-user add-on, not part of this payload 
 
 The Inno Setup identity is `{AC2149F5-D45C-4A62-95FA-58B403E69623}`. Setup, Installed apps and the Start menu show **Moxzk**. The default per-user folder `%LOCALAPPDATA%/Programs/Moxzk Avalonia` supports in-place upgrades from the earlier preview. Setup replaces the earlier Start menu shortcut. Uninstall preserves saved projects and `%LOCALAPPDATA%/Moxzk/Avalonia` settings, models and recovery files. The portable ZIP uses the same application data location.
 
-Setup asks Windows to close applications using the installed EXE and DLL files. It cleans obsolete binaries only for an upgrade to the registered folder. The optional desktop shortcut starts unchecked. Silent installation skips the post-install launch. The per-user project handler registers both `.mzk` and `.moxzk` with Open With and leaves an existing different handler in place. Uninstall removes the Moxzk project handler and clears extension defaults only when they still point to it.
+Setup asks Windows to close applications using the installed EXE and DLL files. It cleans obsolete binaries only for an upgrade to the registered folder. The interactive setup wizard displays the concise Thai summary in `packaging/installer-license-th.txt` while shipping the full `LICENSE` and `THIRD_PARTY_NOTICES.md` inside `{app}`. The optional desktop shortcut starts unchecked. Silent installation skips the post-install launch. The per-user project handler registers both `.mzk` and `.moxzk` with Open With and leaves an existing different handler in place. Uninstall removes the Moxzk project handler and clears extension defaults only when they still point to it.
 
-Builds are unsigned development previews. Signing, clean-VM acceptance, distribution and a public GitHub release are separate work; the CI workflow uploads repository workflow artifacts and never creates a public release.
+Builds are unsigned Windows packages. Signing, clean-VM acceptance, distribution and a public GitHub release are separate work; the CI workflow uploads repository workflow artifacts and never creates a public release.
 
 ## Required gates
 

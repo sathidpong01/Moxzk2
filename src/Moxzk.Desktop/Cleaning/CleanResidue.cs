@@ -26,7 +26,7 @@ internal static class CleanResidue
         int bottom = Math.Min(h, (int)Math.Ceiling(region.Y + region.Height) - area.Y);
         bool Owned(int x, int y) => tile is not { } t ||
             (x + area.X >= t.X && x + area.X < t.X + t.Width && y + area.Y >= t.Y && y + area.Y < t.Y + t.Height);
-        bool checkFringe = region.Kind == TextRegionKind.FreeText && region.Balloon is null;
+        bool checkFringe = region.Kind.IsOutsideBalloon() && region.Balloon is null;
         var rim = checkFringe ? new byte[w * h] : null;
         var original = Contrast(before);
         var clean = Contrast(after);

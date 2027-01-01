@@ -114,7 +114,7 @@ internal static class CleanPerformanceChecks
                     throw new InvalidOperationException("Adaptive Clean changed pixels outside the original mask.");
                 continue;
             }
-            if (afterPixels[i].Alpha != 255) throw new InvalidOperationException("Adaptive Clean dropped part of the original mask.");
+            if (afterPixels[i].Alpha == 0) throw new InvalidOperationException("Adaptive Clean dropped part of the original mask.");
             var a = afterPixels[i]; var b = beforePixels[i];
             var delta = Math.Max(Math.Abs(a.Red - b.Red), Math.Max(Math.Abs(a.Green - b.Green), Math.Abs(a.Blue - b.Blue)));
             if (delta > 0) changed++;

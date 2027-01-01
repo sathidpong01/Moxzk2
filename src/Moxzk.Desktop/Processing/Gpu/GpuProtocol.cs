@@ -7,8 +7,10 @@ using Moxzk.Desktop.Editing;
 namespace Moxzk.Desktop.Processing.Gpu;
 
 internal sealed record GpuDetectRequest(byte[] Artwork, int Width, int Height, SourceRegion[] ExistingRegions);
+internal sealed record GpuSegRequest(byte[] Artwork, int Width, int Height);
+internal sealed record GpuSegResult(int MapWidth, int MapHeight, byte[] Map);
 internal sealed record GpuOcrJaItem(byte[] Png, bool Dialogue, bool Inferred, bool ShortCommon = false);
-internal sealed record GpuCleanItem(CleanArea Area, byte[] Mask);
+internal sealed record GpuCleanItem(CleanArea Area, byte[] Mask, bool SoftFeather = false);
 
 internal sealed record GpuRequest(
     string Kind,
@@ -19,7 +21,9 @@ internal sealed record GpuRequest(
     string PciBusId = "",
     GpuDetectRequest? Detect = null,
     GpuOcrJaItem[]? OcrItems = null,
-    GpuCleanItem[]? CleanItems = null);
+    GpuCleanItem[]? CleanItems = null,
+    GpuSegRequest? Seg = null,
+    bool SoftFeather = false);
 
 internal sealed record GpuReply(
     bool Success,
@@ -30,7 +34,8 @@ internal sealed record GpuReply(
     DetectedRegion[]? Detections = null,
     string[]? Texts = null,
     CleanResult?[]? Cleans = null,
-    bool FallbackToCpu = false);
+    bool FallbackToCpu = false,
+    GpuSegResult? Seg = null);
 
 internal static class GpuProtocol
 {

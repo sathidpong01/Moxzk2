@@ -507,7 +507,7 @@ public sealed partial class MainWindow
         else if (folder)
         {
             var folders = await PauseToastsForPickerAsync(() => StorageProvider.OpenFolderPickerAsync(
-                new FolderPickerOpenOptions { Title = $"ส่งออก {pages.Length} หน้า · เลือกโฟลเดอร์ที่ไม่มีไฟล์ชื่อซ้ำ", AllowMultiple = false }));
+                new FolderPickerOpenOptions { Title = $"ส่งออก {pages.Length} หน้า · เลือกโฟลเดอร์ปลายทาง", AllowMultiple = false }));
             if (folders.Count == 0) return;
             using var selected = folders[0];
             path = selected.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกโฟลเดอร์บนเครื่อง");
@@ -533,7 +533,25 @@ public sealed partial class MainWindow
         token.ThrowIfCancellationRequested();
         StatusText.Text = "กำลังส่งออกภาพ…";
         if (folder)
-            await PageExport.FolderAsync(path, pages, format, quality, token, allowOverflow);
+        {
+            async Task<bool> ConfirmOverwriteAsync(IReadOnlyList<string> names)
+            {
+                token.ThrowIfCancellationRequested();
+                var examples = string.Join(", ", names.Take(3));
+                if (names.Count > 3) examples += $" และอีก {names.Count - 3} ไฟล์";
+                if (!await ConfirmWorkspaceActionAsync($"เขียนทับไฟล์เดิม {names.Count} ไฟล์?",
+                    $"พบไฟล์ชื่อซ้ำในโฟลเดอร์ปลายทาง\n{examples}\nจะส่งออกทั้งหมด {pages.Length} หน้า และเขียนทับเฉพาะไฟล์ชื่อซ้ำ", "เขียนทับ"))
+                    return false;
+                if (!_closed && snapshot.DocumentId == Document.DocumentId && snapshot.Pages == Document.Pages)
+                    return true;
+                StatusText.Text = "";
+                NotifyObsolete(ToastActivity.Export, "ยังไม่ได้ส่งออก", "งานเปลี่ยนระหว่างยืนยัน · ตรวจหน้าแล้วส่งออกใหม่");
+                return false;
+            }
+
+            if (!await PageExport.FolderAsync(path, pages, format, quality, token, allowOverflow, ConfirmOverwriteAsync))
+                return;
+        }
         else if (zipped)
         {
             var originalNumbers = scope == ExportScope.Ready

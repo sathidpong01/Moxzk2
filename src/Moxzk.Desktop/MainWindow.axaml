@@ -449,14 +449,20 @@
                           <MenuItem Name="GuidedSingleDetect" Header="ตรวจกรอบ" Tag="Detect" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleRead" Header="อ่านต้นฉบับ" Tag="Read" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleTranslate" Header="แปลภาษา · Google" Tag="Translate" Click="GuidedSingleStepClicked" />
-                          <MenuItem Name="GuidedMissingClean" Header="Clean เฉพาะที่ตกหล่น · ข้ามกรอบที่ทาสีแล้ว" Tag="MissingClean" Click="GuidedSingleStepClicked" />
-                          <MenuItem Name="GuidedSingleClean" Header="ลบข้อความบนภาพ" Tag="Clean" Click="GuidedSingleStepClicked" />
-                          <MenuItem Name="GuidedReflow" Header="จัดไทยตามบอลลูน" Click="GuidedReflowClicked"
-                                    ToolTip.Tip="จัดตำแหน่ง ขนาด และบรรทัดใหม่ รวมกรอบที่เคยขยับเอง · ย้อนกลับได้ทีละหน้า" />
-                          <MenuItem Name="GuidedSingleFit" Header="จัดข้อความให้พอดี" Tag="Fit" Click="GuidedSingleStepClicked" />
-                          <Separator Name="GuidedSingleAssistantSeparator" />
-                          <MenuItem Name="GuidedSingleAssistantPolish" Header="ตรวจและจัดหน้าด้วยผู้ช่วย AI" Click="AssistantPolishClicked"
-                                    ToolTip.Tip="ให้ผู้ช่วยตรวจภาพและปรับตำแหน่ง ขนาด ขอบ หรือเกลาคำแปลที่วางแล้ว · ย้อนกลับได้ทีละหน้า" />
+                          <MenuItem Name="GuidedSingleClean" Header="ลบข้อความบนภาพ" Tag="Clean" Click="GuidedSingleStepClicked"
+                                    ToolTip.Tip="ลบข้อความตามกรอบต้นฉบับในขอบเขตที่เลือก" />
+                          <MenuItem Name="GuidedSingleFit" Header="ย่อข้อความที่ล้นกรอบ" Tag="Fit" Click="GuidedSingleStepClicked"
+                                    ToolTip.Tip="ลดขนาดตัวอักษรเฉพาะกรอบที่ข้อความล้นออกนอกกรอบเดิม" />
+                          <Separator />
+                          <MenuItem Name="GuidedSingleMoreMenu" Header="เก็บงานและจัดหน้าใหม่">
+                            <MenuItem Name="GuidedMissingClean" Header="ลบข้อความเฉพาะที่ตกหล่น" Tag="MissingClean" Click="GuidedSingleStepClicked"
+                                      ToolTip.Tip="ลบเฉพาะกรอบที่แปลแล้วแต่ยังไม่ได้ลบ และข้ามกรอบที่ระบายแปรงไว้" />
+                            <MenuItem Name="GuidedReflow" Header="จัดวางไทยตามบอลลูนใหม่" Click="GuidedReflowClicked"
+                                      ToolTip.Tip="จัดตำแหน่ง ขนาด และบรรทัดใหม่ตามพื้นที่บอลลูน รวมกรอบที่เคยขยับเอง · ย้อนกลับได้ทีละหน้า" />
+                            <Separator Name="GuidedSingleAssistantSeparator" />
+                            <MenuItem Name="GuidedSingleAssistantPolish" Header="ตรวจและจัดหน้าด้วยผู้ช่วย AI" Click="AssistantPolishClicked"
+                                      ToolTip.Tip="ให้ผู้ช่วยตรวจภาพและปรับตำแหน่ง ขนาด ขอบ หรือเกลาคำแปลที่วางแล้ว · ย้อนกลับได้ทีละหน้า" />
+                          </MenuItem>
                         </MenuFlyout>
                       </Button.Flyout>
                     </Button>

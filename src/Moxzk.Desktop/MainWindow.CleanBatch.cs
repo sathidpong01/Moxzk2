@@ -91,7 +91,9 @@ public sealed partial class MainWindow
                     var review = item.ReviewOutline;
                     if (mask is null)
                         (mask, review) = await CleanMaskSuggestion.ForPageAsync(item.Target.Page, area, item.Target.Region, request.Token);
-                    var result = generate ? await LocalClean.GenerateAsync(area, mask, request.Token) : null;
+                    var result = generate ? await LocalClean.GenerateAsync(area, mask, request.Token,
+                        includePreview: true, predecodedSource: null,
+                        softFeather: !item.Target.Region.IsBalloonTarget()) : null;
                     if (result != null)
                         result = result with { Residue = await Task.Run(() => CleanResidue.Check(area, item.Target.Region, mask, result, request.Token), request.Token) };
                     request.Token.ThrowIfCancellationRequested();

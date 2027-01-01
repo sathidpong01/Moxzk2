@@ -56,6 +56,7 @@ internal static class GpuWorker
         {
             LocalClean.ReleaseResources();
             CleanMaskSuggestion.ReleaseResources();
+            TextSegmenter.ReleaseResources();
             LocalDetection.ReleaseResources();
             JapaneseOcr.ReleaseResources();
         }
@@ -97,6 +98,7 @@ internal static class GpuWorker
             return new(false, "คำขอประมวลผลบน GPU ไม่ถูกต้อง");
         var stage = GpuMemoryPlan.StageOf(request.Kind);
         if (request.Kind is "detect-page") return await ExecuteDetectPageAsync(request, stage).ConfigureAwait(false);
+        if (request.Kind is "seg-page") return await ExecuteSegPageAsync(request, stage).ConfigureAwait(false);
         if (request.Kind is "ocr-ja-batch") return await ExecuteOcrJaBatchAsync(request, stage).ConfigureAwait(false);
         if (request.Kind is "clean-batch") return await ExecuteCleanBatchAsync(request, stage).ConfigureAwait(false);
         if (request.Kind is not ("clean" or "mask") || request.Area is not { } area || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.Image.Length is < 1 or > 8 * 1024 * 1024)
@@ -108,7 +110,7 @@ internal static class GpuWorker
         if (request.Kind == "clean")
         {
             if (request.Mask is null || request.Mask.Length != area.Width * area.Height) return new(false, "มาสก์ไม่ถูกต้อง");
-            reply = new(true, Clean: await LocalClean.GenerateAsync(area, request.Mask).ConfigureAwait(false));
+            reply = new(true, Clean: await LocalClean.GenerateAsync(area, request.Mask, CancellationToken.None, includePreview: true, predecodedSource: null, softFeather: request.SoftFeather).ConfigureAwait(false));
         }
         else
         {
@@ -173,6 +175,34 @@ internal static class GpuWorker
         }
     }
 
+    private static Task<GpuReply> ExecuteSegPageAsync(GpuRequest request, string stage)
+    {
+        if (request.Seg is not { } seg || seg.Artwork.Length is < 1 or > 32 * 1024 * 1024 ||
+            seg.Width < 1 || seg.Height < 1 || (long)seg.Width * seg.Height > 32_000_000)
+            return Task.FromResult(new GpuReply(false, "คำขอแยกพิกเซลข้อความบน GPU ไม่ถูกต้อง"));
+        var estimate = GpuMemoryPlan.Estimate(request.Kind, seg.Width, seg.Height);
+        if (!PrepareStage(stage, request.Kind, estimate, out var budgetReply, out var before))
+            return Task.FromResult(budgetReply!);
+        try
+        {
+            var map = TextSegmenter.SegmentInWorker(seg, CancellationToken.None);
+            _residentKind = stage;
+            _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan!.Budget(request.Kind));
+            return Task.FromResult(new GpuReply(true, Seg: map));
+        }
+        catch (Exception ex) when (IsOutOfMemory(ex))
+        {
+            ReleaseCache();
+            return Task.FromResult(new GpuReply(false, "VRAM ไม่พอสำหรับแยกพิกเซลข้อความ · ใช้ CPU", LowMemory: true));
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or CleanException or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"seg-page GPU fallback: {ex.GetType().Name}: {ex.Message}");
+            ReleaseCache();
+            return Task.FromResult(new GpuReply(false, "แยกพิกเซลข้อความบน GPU ไม่รองรับ · ใช้ CPU แทน", FallbackToCpu: true));
+        }
+    }
+
     private static Task<GpuReply> ExecuteOcrJaBatchAsync(GpuRequest request, string stage)
     {
         if (request.OcrItems is not { Length: >= 1 and <= 64 } items)
@@ -226,7 +256,7 @@ internal static class GpuWorker
             }
             try
             {
-                results[i] = await LocalClean.GenerateAsync(item.Area, item.Mask).ConfigureAwait(false);
+                results[i] = await LocalClean.GenerateAsync(item.Area, item.Mask, CancellationToken.None, includePreview: true, predecodedSource: null, softFeather: item.SoftFeather).ConfigureAwait(false);
                 _residentKind = stage;
                 _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan!.Budget("clean"));
                 anySuccess = true;
@@ -245,6 +275,7 @@ internal static class GpuWorker
     private static void ReleaseCache()
     {
         if (!LocalClean.ReleaseCachedModel() || !CleanMaskSuggestion.ReleaseCachedModel() ||
+            !TextSegmenter.ReleaseCachedModel() ||
             !LocalDetection.ReleaseCachedModel() || !JapaneseOcr.ReleaseCachedModel())
             throw new InvalidOperationException("GPU model is still in use.");
         _residentKind = null; _residentBytes = 0;

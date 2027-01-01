@@ -174,10 +174,14 @@ public sealed partial class MainWindow
         SetSettingsBusy(true); CloudSettingsStatus.Text = "กำลังดาวน์โหลดและตรวจ SHA-256";
         try
         {
-            if (clean) await LocalClean.EnsureModelAsync(null, cancellation.Token);
+            if (clean)
+            {
+                await LocalClean.EnsureModelAsync(null, cancellation.Token);
+                await TextSegmenter.EnsureModelAsync(null, cancellation.Token);
+            }
             else await LocalDetection.EnsureModelAsync(cancellation.Token);
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Success, "ติดตั้งโมเดลแล้ว", clean ? "LaMa" : "ตรวจกรอบ");
+            NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Success, "ติดตั้งโมเดลแล้ว", clean ? "LaMa + ตัวแยกพิกเซลข้อความ" : "ตรวจกรอบ");
         }
         catch (OperationCanceledException)
         { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว"); }

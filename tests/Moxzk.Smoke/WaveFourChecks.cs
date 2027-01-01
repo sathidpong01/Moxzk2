@@ -212,6 +212,61 @@ internal static class WaveFourChecks
             Check(prompt.IsVisible, "Folder skipped overflow guard.");
             Click("DiscardButton"); UiPump.Until(() => !prompt.IsVisible && Find<Button>("ExportButton").IsEnabled);
             Check(File.ReadAllBytes(Path.Combine(folderPath, "0001.jpg")).SequenceEqual(File.ReadAllBytes(expected)), "Folder picker routing/quality failed.");
+            doc.Undo();
+            var revision = doc.Revision;
+            void WaitForExport() => UiPump.Until(() => !prompt.IsVisible && Find<Button>("ExportButton").IsEnabled);
+            foreach (var (menu, extension) in new[] { ("ExportFolderJpeg", ".jpg"), ("ExportFolderPng", ".png"), ("ExportFolderWebp", ".webp") })
+            {
+                var first = Path.Combine(folderPath, "0001" + extension);
+                var next = Path.Combine(folderPath, "0002" + extension);
+                var extra = Path.Combine(folderPath, "0003" + extension);
+                File.WriteAllText(first, "original");
+                File.Delete(next);
+                File.WriteAllText(extra, "unrelated");
+                void RequestOverwrite()
+                {
+                    Menu(menu);
+                    UiPump.Until(() => prompt.IsVisible);
+                    Check(Find<TextBlock>("ClosePromptTitle").Text == "เขียนทับไฟล์เดิม 1 ไฟล์?" &&
+                        Find<TextBlock>("ClosePromptMessage").Text!.Contains(Path.GetFileName(first)) &&
+                        Find<Button>("KeepEditingButton").IsFocused && Find<Button>("DiscardButton").Content?.ToString() == "เขียนทับ",
+                        "Folder overwrite prompt did not identify the exact collision or focus Cancel.");
+                }
+                RequestOverwrite();
+                if (extension == ".jpg") Capture("wave4-overwrite");
+                Click("KeepEditingButton");
+                WaitForExport();
+                Check(File.ReadAllText(first) == "original" && !File.Exists(next), "Cancel changed folder contents.");
+                RequestOverwrite();
+                Click("DiscardButton");
+                WaitForExport();
+                using var one = SKBitmap.Decode(first);
+                using var two = SKBitmap.Decode(next);
+                Check(one is { Width: 640 } && two is { Width: 640 } && File.ReadAllText(extra) == "unrelated" &&
+                    doc.Revision == revision && !Directory.EnumerateFiles(folderPath, ".moxzk-*").Any(),
+                    "Overwrite did not publish the exact requested pages.");
+
+                var single = Path.Combine(folderPath, "single" + extension);
+                File.WriteAllText(single, "previous image");
+                window.ExportPickerOverride = folder => Task.FromResult<string?>(folder ? folderPath : single);
+                Menu("ExportCurrentMenuItem");
+                WaitForExport();
+                Check(File.ReadAllBytes(first).SequenceEqual(File.ReadAllBytes(single)), "Single image replacement differed from folder output.");
+            }
+            var archivePath = Path.Combine(folderPath, "existing.zip");
+            File.WriteAllText(archivePath, "original");
+            window.ExportPickerOverride = _ => Task.FromResult<string?>(null);
+            Menu("ExportAllMenuItem");
+            WaitForExport();
+            Check(File.ReadAllText(archivePath) == "original", "Cancelled picker changed ZIP.");
+            window.ExportPickerOverride = _ => Task.FromResult<string?>(archivePath);
+            foreach (var (menu, extension) in new[] { ("ExportAllMenuItem", ".png"), ("ExportAllJpegMenuItem", ".jpg"), ("ExportAllWebpMenuItem", ".webp") })
+            {
+                Menu(menu);
+                WaitForExport();
+                using var zip = ZipFile.OpenRead(archivePath);
+                Check(zip.Entries.Count == 2 && zip.Entries.All(entry => entry.Name.EndsWith(extension)), "Approved ZIP replacement failed.");
+            }
             Console.WriteLine("PASS: Wave 4 occurrence navigation, both fields, page scope, StoryBible editing/limits/undo/project, export formats/quality/folders and overflow decisions.");
         }
         finally
@@ -258,5 +313,29 @@ internal static class WaveFourChecks
         try { UiPump.Wait(PageExport.FolderAsync(root, [second])); }
         catch (PageExport.ExportConflictException) { rejected = true; }
         Check(rejected && File.ReadAllBytes(existing).SequenceEqual(original), "Folder overwrote existing file.");
+        var last = Path.Combine(root, "0002.png");
+        File.WriteAllText(last, "old");
+        using (File.Open(last, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            rejected = false;
+            try { UiPump.Wait(PageExport.FolderAsync(root, [second, page], confirmOverwrite: names =>
+                Task.FromResult(names.SequenceEqual(["0001.png", "0002.png"])))); }
+            catch (IOException) { rejected = true; }
+        }
+        Check(rejected && File.ReadAllBytes(existing).SequenceEqual(original) && File.ReadAllText(last) == "old" &&
+            !Directory.EnumerateFiles(root, ".moxzk-*").Any(), "Locked second page left a partial replacement.");
+        File.Delete(last);
+        rejected = false;
+        try
+        {
+            UiPump.Wait(PageExport.FolderAsync(root, [second, page], confirmOverwrite: _ =>
+            {
+                File.WriteAllText(last, "arrived during confirmation");
+                return Task.FromResult(true);
+            }));
+        }
+        catch (PageExport.ExportConflictException) { rejected = true; }
+        Check(rejected && File.ReadAllBytes(existing).SequenceEqual(original) && File.ReadAllText(last) == "arrived during confirmation",
+            "A late collision was silently approved.");
     }
 }

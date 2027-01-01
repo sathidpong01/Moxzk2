@@ -22,7 +22,7 @@ public sealed record GpuMemoryPlan(long CleanBytes, long MaskBytes)
     public long Budget(string kind) => kind switch
     {
         "clean" or "clean-batch" => CleanBytes,
-        "mask" => MaskBytes,
+        "mask" or "seg-page" => MaskBytes,
         "detect-page" => CleanBytes,
         "ocr-ja-batch" => CleanBytes,
         _ => MaskBytes
@@ -32,6 +32,7 @@ public sealed record GpuMemoryPlan(long CleanBytes, long MaskBytes)
     {
         "clean" or "clean-batch" => "clean",
         "mask" => "mask",
+        "seg-page" => "seg",
         "detect-page" => "detect",
         "ocr-ja-batch" => "ocr-ja",
         _ => kind
@@ -41,6 +42,7 @@ public sealed record GpuMemoryPlan(long CleanBytes, long MaskBytes)
     {
         "clean" or "clean-batch" => 256 * MiB + (long)Math.Max(64, (width + 7) / 8 * 8) * Math.Max(64, (height + 7) / 8 * 8) * 1536,
         "detect-page" => 320 * MiB,
+        "seg-page" => 384 * MiB,
         "ocr-ja-batch" => 384 * MiB,
         _ => 192 * MiB
     };

@@ -43,12 +43,28 @@ public static class CleanMaskSuggestion
     }
 
     // Apply page-dependent protection on the host, including masks supplied by the GPU worker.
+    internal static Task<(byte[] Mask, bool Review)> ForPageAsync(PageDocument page, CleanArea area,
+        SourceRegion region, CancellationToken token, bool useGpu = true, SKBitmap? source = null) =>
+        ForPageAsync(page, area, region, pageSeg: null, fullPageBitmap: null, token, useGpu, source);
+
     internal static async Task<(byte[] Mask, bool Review)> ForPageAsync(PageDocument page, CleanArea area,
-        SourceRegion region, CancellationToken token, bool useGpu = true, SKBitmap? source = null)
+        SourceRegion region, PageSegmentationMap? pageSeg, SKBitmap? fullPageBitmap,
+        CancellationToken token, bool useGpu = true, SKBitmap? source = null)
     {
+        if (pageSeg is null && TextSegmenter.IsInstalled && !region.IsBalloonTarget())
+            pageSeg = await TextSegmenter.SegmentPageAsync(page, fullPageBitmap, token, allowGpu: useGpu).ConfigureAwait(false);
+        if (pageSeg is not null)
+        {
+            return await Task.Run(() =>
+            {
+                using var decoded = source is null ? DecodeArea(area) : null;
+                var image = source ?? decoded ?? throw new CleanException("อ่านภาพตรวจขอบข้อความไม่ได้");
+                return (AdaptiveCleanMask.BuildMask(image, area, region, page, pageSeg, fullPageBitmap, token), false);
+            }, token).ConfigureAwait(false);
+        }
         var mask = useGpu ? await CreateAsync(area, region, token).ConfigureAwait(false)
             : await CreateLocalAsync(area, region, token, source).ConfigureAwait(false);
-        if (region.Kind != TextRegionKind.FreeText || region.Balloon is not null) return (mask, false);
+        if (!region.Kind.IsOutsideBalloon() || region.Balloon is not null) return (mask, false);
         return await Task.Run(() =>
         {
             using var decoded = source is null ? DecodeArea(area) : null;

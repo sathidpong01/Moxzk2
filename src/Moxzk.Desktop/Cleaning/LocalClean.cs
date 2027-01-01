@@ -26,6 +26,7 @@ public static class LocalClean
     internal static void ReleaseResources() { Model.Dispose(); SkiaBuffers.ReleaseResources(); }
     internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
 
+    public const long ModelSize = 206291843;
     public const string ModelHash = "DE31FFA5BA26916B8EA35319F6C12151FF9654D4261BCCF0583A69BB095315F9";
     public const string ModelUrl = "https://huggingface.co/ogkalu/lama-manga-onnx-dynamic/resolve/ee4ed4a8447b6730fc41d34f90876b6c48af925a/lama-manga-dynamic.onnx";
     public static string ModelPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moxzk", "Avalonia", "models", "lama-manga-dynamic.onnx");
@@ -43,7 +44,7 @@ public static class LocalClean
     public static Task InstallModelAsync(Stream input, IProgress<double>? progress, CancellationToken token) =>
         VerifiedFile.InstallAsync(
             ModelPath,
-            206291843,
+            ModelSize,
             ModelHash,
             input,
             progress,
@@ -54,7 +55,34 @@ public static class LocalClean
 
     internal const int MaxTileSize = 1024;
     internal const int TileOverlap = 96;
+    internal const int OutsideContextPadding = 160;
     internal readonly record struct CleanTileBounds(int X, int Y, int Width, int Height, int InferX, int InferY, int InferWidth, int InferHeight);
+
+    internal static (int X, int Y, int Right, int Bottom) ComputeInferenceBounds(PageDocument page, SourceRegion region, CleanTileBounds outputTile)
+    {
+        if (region.IsBalloonTarget())
+            return (outputTile.InferX, outputTile.InferY, outputTile.InferX + outputTile.InferWidth, outputTile.InferY + outputTile.InferHeight);
+        if (outputTile.Width > MaxTileSize || outputTile.Height > MaxTileSize)
+            return (outputTile.InferX, outputTile.InferY, outputTile.InferX + outputTile.InferWidth, outputTile.InferY + outputTile.InferHeight);
+
+        var ix0 = Math.Max(0, (int)Math.Floor(region.X) - OutsideContextPadding);
+        var iy0 = Math.Max(0, (int)Math.Floor(region.Y) - OutsideContextPadding);
+        var ix1 = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width) + OutsideContextPadding);
+        var iy1 = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height) + OutsideContextPadding);
+        if (ix1 - ix0 > MaxTileSize)
+        {
+            var mid = (ix0 + ix1) / 2;
+            ix0 = Math.Clamp(mid - MaxTileSize / 2, 0, Math.Max(0, page.PixelWidth - MaxTileSize));
+            ix1 = Math.Min(page.PixelWidth, ix0 + MaxTileSize);
+        }
+        if (iy1 - iy0 > MaxTileSize)
+        {
+            var mid = (iy0 + iy1) / 2;
+            iy0 = Math.Clamp(mid - MaxTileSize / 2, 0, Math.Max(0, page.PixelHeight - MaxTileSize));
+            iy1 = Math.Min(page.PixelHeight, iy0 + MaxTileSize);
+        }
+        return (ix0, iy0, ix1, iy1);
+    }
 
     private static (int X, int Y, int Right, int Bottom) CropBounds(PageDocument page, SourceRegion region)
     {
@@ -177,18 +205,18 @@ public static class LocalClean
     }, token);
 
     public static Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token = default) =>
-        GenerateAsync(area, mask, token, includePreview: true, predecodedSource: null);
+        GenerateAsync(area, mask, token, includePreview: true, predecodedSource: null, softFeather: false);
 
     internal static async Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token,
-        bool includePreview, SKBitmap? predecodedSource)
+        bool includePreview, SKBitmap? predecodedSource, bool softFeather = false)
     {
         token.ThrowIfCancellationRequested();
         var attemptGpu = !GpuWorker.IsWorker && GpuAcceleration.Enabled &&
             area.Width is >= 1 and <= 1024 && area.Height is >= 1 and <= 1024 &&
             mask.Length == area.Width * area.Height && mask.Any(v => v != 0);
-        if (attemptGpu && await GpuAcceleration.TryAsync(new("clean", area, Mask: mask), token).ConfigureAwait(false) is { Clean: { } result })
+        if (attemptGpu && await GpuAcceleration.TryAsync(new("clean", area, Mask: mask, SoftFeather: softFeather), token).ConfigureAwait(false) is { Clean: { } result })
             return result with { Backend = CleanBackend.Gpu };
-        var local = await GenerateLocalAsync(area, mask, token, includePreview, predecodedSource).ConfigureAwait(false);
+        var local = await GenerateLocalAsync(area, mask, token, includePreview, predecodedSource, softFeather).ConfigureAwait(false);
         return local with { Backend = CleanBackend.Cpu, FellBackToCpu = attemptGpu };
     }
 
@@ -251,8 +279,13 @@ public static class LocalClean
     /// Cleans a region of any size by preparing masks per &lt;=1024x1024 tile (avoiding allocating masks larger than 1024x1024).
     /// Returns a single result when CropBounds fits in 1024x1024, or strictly disjoint &lt;=1024x1024 tile patches otherwise.
     /// </summary>
-    public static async Task<CleanResult[]> CleanRegionAutoAsync(PageDocument page, SourceRegion region,
+    public static Task<CleanResult[]> CleanRegionAutoAsync(PageDocument page, SourceRegion region,
         CancellationToken token = default, bool adaptContext = true, bool includePreview = true,
+        bool refineMask = true, SKBitmap? predecodedSource = null) =>
+        CleanRegionAutoAsync(page, region, pageSeg: null, token, adaptContext, includePreview, refineMask, predecodedSource);
+
+    internal static async Task<CleanResult[]> CleanRegionAutoAsync(PageDocument page, SourceRegion region,
+        PageSegmentationMap? pageSeg, CancellationToken token = default, bool adaptContext = true, bool includePreview = true,
         bool refineMask = true, SKBitmap? predecodedSource = null)
     {
         token.ThrowIfCancellationRequested();
@@ -260,23 +293,37 @@ public static class LocalClean
         var tiles = GetTileBounds(page, region);
         if (tiles.Length == 0) throw new CleanException("ภาพหรือกรอบต้นฉบับไม่ถูกต้อง");
 
+        var isOutside = !region.IsBalloonTarget();
+        if (pageSeg is null && isOutside && TextSegmenter.IsInstalled)
+            pageSeg = await TextSegmenter.SegmentPageAsync(page, predecodedSource is { } full && full.Width == page.PixelWidth && full.Height == page.PixelHeight ? full : null, token).ConfigureAwait(false);
+
         if (tiles.Length == 1)
         {
             var t = tiles[0];
-            var (area, ownedCrop) = await PrepareAreaFromSourceAsync(page, t.InferX, t.InferY, t.InferX + t.InferWidth, t.InferY + t.InferHeight, predecodedSource, token).ConfigureAwait(false);
+            var (ix0, iy0, ix1, iy1) = ComputeInferenceBounds(page, region, t);
+            var fullPage = predecodedSource is { } ps && ps.Width == page.PixelWidth && ps.Height == page.PixelHeight ? ps : null;
+            var (area, ownedCrop) = await PrepareAreaFromSourceAsync(page, ix0, iy0, ix1, iy1, predecodedSource, token).ConfigureAwait(false);
             using (ownedCrop)
             {
-                var cropBmp = ownedCrop ?? (predecodedSource is { } ps && ps.Width == t.InferWidth && ps.Height == t.InferHeight ? ps : null);
-                var (mask, review) = await CleanMaskSuggestion.ForPageAsync(page, area, region, token, false, cropBmp).ConfigureAwait(false);
+                var cropBmp = ownedCrop ?? (predecodedSource is { } ps2 && ps2.Width == area.Width && ps2.Height == area.Height ? ps2 : null);
+                var (mask, review) = await CleanMaskSuggestion.ForPageAsync(page, area, region, pageSeg, fullPage, token, false, cropBmp).ConfigureAwait(false);
                 var expected = refineMask ? mask.ToArray() : mask;
                 if (refineMask && cropBmp is not null)
                     await Task.Run(() => ResidualInk.Refine(cropBmp, area, region, page, mask, token), token).ConfigureAwait(false);
                 if (!mask.Any(v => v != 0)) return [];
                 var single = await GenerateForDetectedTextAsync(area, region, mask, token, adaptContext, includePreview, cropBmp).ConfigureAwait(false);
-                return [VerifyAutoClean(page, region, area, single, cropBmp, expected, token) with { ReviewOutline = review }];
+                var verified = VerifyAutoClean(page, region, area, single, cropBmp, expected, token);
+                if (isOutside && verified.Residue && cropBmp is not null)
+                    verified = await TryRetryOutsideResidueAsync(page, region, area, cropBmp, mask, expected, verified, includePreview, token).ConfigureAwait(false);
+                var matchesOutput = area.X == t.X && area.Y == t.Y && area.Width == t.Width && area.Height == t.Height;
+                var finalResult = matchesOutput
+                    ? verified with { ReviewOutline = review }
+                    : await Task.Run(() => CropResultToTile(verified, area, t, includePreview, cropBmp), token).ConfigureAwait(false) with { ReviewOutline = review };
+                return [finalResult];
             }
         }
 
+        var fullPageForTiles = predecodedSource is { } fp && fp.Width == page.PixelWidth && fp.Height == page.PixelHeight ? fp : null;
         var prepared = new (CleanTileBounds Tile, CleanArea Area, byte[] Mask, byte[] Expected, bool HasMask, bool Review)[tiles.Length];
         var anyMask = false;
         for (var i = 0; i < tiles.Length; i++)
@@ -298,7 +345,7 @@ public static class LocalClean
                 }
                 else
                 {
-                    (tileMask, review) = await CleanMaskSuggestion.ForPageAsync(page, area, tileRegion, token, false, ownedCrop).ConfigureAwait(false);
+                    (tileMask, review) = await CleanMaskSuggestion.ForPageAsync(page, area, tileRegion, pageSeg, fullPageForTiles, token, false, ownedCrop).ConfigureAwait(false);
                     expected = refineMask ? tileMask.ToArray() : tileMask;
                     if (refineMask && ownedCrop is not null)
                         await Task.Run(() => ResidualInk.Refine(ownedCrop, area, tileRegion, page, tileMask, token), token).ConfigureAwait(false);
@@ -328,6 +375,32 @@ public static class LocalClean
             if (review) results[i] = results[i] with { ReviewOutline = true };
         }
         return results;
+    }
+
+    internal static async Task<CleanResult> TryRetryOutsideResidueAsync(
+        PageDocument page,
+        SourceRegion region,
+        CleanArea area,
+        SKBitmap cropBmp,
+        byte[] firstMask,
+        byte[] expected,
+        CleanResult firstResult,
+        bool includePreview,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var expandedMask = await Task.Run(() => AdaptiveCleanMask.ExpandForRetry(cropBmp, area, region, page, firstMask, token), token).ConfigureAwait(false);
+        if (expandedMask.AsSpan().SequenceEqual(firstMask)) return firstResult;
+        try
+        {
+            var retry = await GenerateForDetectedTextAsync(area, region, expandedMask, token, adaptContext: false, includePreview, cropBmp).ConfigureAwait(false);
+            return VerifyAutoClean(page, region, area, retry, cropBmp, expected, token);
+        }
+        catch (CleanException)
+        {
+            token.ThrowIfCancellationRequested();
+            return firstResult;
+        }
     }
 
     // Validate the entire inference crop before trimming off the tile overlap.
@@ -429,13 +502,13 @@ public static class LocalClean
         return EncodeResult(tileArea, patch, preview) with { Backend = CleanBackend.FlatFill };
     }
 
-    private static CleanResult CropResultToTile(CleanResult inferred, CleanArea inferArea, CleanTileBounds t, bool includePreview, SKBitmap? predecodedInferSource)
+    internal static CleanResult CropResultToTile(CleanResult inferred, CleanArea inferArea, CleanTileBounds t, bool includePreview, SKBitmap? predecodedInferSource)
     {
         var ox = t.X - inferred.Patch.X;
         var oy = t.Y - inferred.Patch.Y;
         var tileArea = new CleanArea(t.X, t.Y, t.Width, t.Height, []);
         using var fullPatch = SkiaBuffers.DecodeBitmap(inferred.Patch.Image) ?? throw new CleanException("อ่านผลลบข้อความไม่ได้");
-        using var tilePatch = new SKBitmap(t.Width, t.Height);
+        using var tilePatch = new SKBitmap(t.Width, t.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
         if (!fullPatch.ExtractSubset(tilePatch, new SKRectI(ox, oy, ox + t.Width, oy + t.Height)))
         {
             using var canvas = new SKCanvas(tilePatch);
@@ -470,7 +543,8 @@ public static class LocalClean
     {
         using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
         var source = predecodedSource ?? decoded;
-        if (region.Balloon is not null || region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText)
+        var isBalloon = region.IsBalloonTarget();
+        if (isBalloon)
         {
             using var flat = Trace.StartActivity("flat");
             if (await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token, includePreview, source), token).ConfigureAwait(false) is { } filled)
@@ -478,17 +552,18 @@ public static class LocalClean
         }
         using var lama = Trace.StartActivity("lama");
         await EnsureModelAsync(null, token).ConfigureAwait(false);
-        if (adaptContext && await Task.Run(() => CleanInferenceCrop.TryCreate(area, region, mask, token, source), token).ConfigureAwait(false) is { } crop)
+        var softFeather = !isBalloon;
+        if (adaptContext && isBalloon && await Task.Run(() => CleanInferenceCrop.TryCreate(area, region, mask, token, source), token).ConfigureAwait(false) is { } crop)
         {
             try
             {
                 using var cropBitmap = SkiaBuffers.DecodeBitmap(crop.Area.Image);
-                var result = await GenerateAsync(crop.Area, crop.Mask, token, includePreview: false, predecodedSource: cropBitmap).ConfigureAwait(false);
+                var result = await GenerateAsync(crop.Area, crop.Mask, token, includePreview: false, predecodedSource: cropBitmap, softFeather: false).ConfigureAwait(false);
                 return await Task.Run(() => CleanInferenceCrop.Expand(area, result, includePreview, source), token).ConfigureAwait(false);
             }
             catch (CleanException) { token.ThrowIfCancellationRequested(); }
         }
-        return await GenerateAsync(area, mask, token, includePreview, source).ConfigureAwait(false);
+        return await GenerateAsync(area, mask, token, includePreview, source, softFeather: softFeather).ConfigureAwait(false);
     }
 
     internal static SKBitmap Composite(SKBitmap source, SKBitmap patch, int x = 0, int y = 0)
@@ -519,7 +594,7 @@ public static class LocalClean
     }
 
     private static Task<CleanResult> GenerateLocalAsync(CleanArea area, byte[] mask, CancellationToken token,
-        bool includePreview = true, SKBitmap? predecodedSource = null) => Task.Run(() =>
+        bool includePreview = true, SKBitmap? predecodedSource = null, bool softFeather = false) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         if (area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || mask.Length != area.Width * area.Height || !mask.Any(v => v != 0))
@@ -527,7 +602,7 @@ public static class LocalClean
         try
         {
             if (!File.Exists(ModelPath)) throw new FileNotFoundException("Missing LaMa model.", ModelPath);
-            if (!VerifiedFile.Verify(ModelPath, 206291843, ModelHash))
+            if (!VerifiedFile.Verify(ModelPath, ModelSize, ModelHash))
             {
                 File.Delete(ModelPath);
                 throw new CleanException("ตรวจสอบโมเดลไม่ผ่าน · กดดาวน์โหลดและสร้างตัวอย่างใหม่ งานเดิมยังอยู่");
@@ -602,41 +677,7 @@ public static class LocalClean
                 token.ThrowIfCancellationRequested();
                 var tensor = output.First().AsTensor<float>();
                 if (!tensor.Dimensions.SequenceEqual(new[] { 1, 3, height, width })) throw new CleanException("ขนาดผลการลบข้อความ ไม่ตรงกับพื้นที่");
-                using var patch = new SKBitmap(area.Width, area.Height);
-                if (patch.ColorType == SKColorType.Bgra8888 && tensor is DenseTensor<float> dense)
-                {
-                    var outSpan = dense.Buffer.Span;
-                    var outR = outSpan[..plane];
-                    var outG = outSpan.Slice(plane, plane);
-                    var outB = outSpan.Slice(plane * 2, plane);
-                    var dstSpan = System.Runtime.InteropServices.MemoryMarshal.AsBytes(patch.GetPixelSpan());
-                    var dstRowBytes = patch.RowBytes;
-                    dstSpan.Clear();
-                    for (var y = 0; y < area.Height; y++)
-                    {
-                        var maskRow = mask.AsSpan(y * area.Width, area.Width);
-                        var dstRow = dstSpan.Slice(y * dstRowBytes, area.Width * 4);
-                        var srcOffset = y * width;
-                        for (var x = 0; x < area.Width; x++)
-                        {
-                            if (maskRow[x] == 0) continue;
-                            var si = srcOffset + x;
-                            var px = x * 4;
-                            dstRow[px] = Channel(outB[si]);
-                            dstRow[px + 1] = Channel(outG[si]);
-                            dstRow[px + 2] = Channel(outR[si]);
-                            dstRow[px + 3] = 255;
-                        }
-                    }
-                }
-                else
-                {
-                    patch.Erase(SKColors.Transparent);
-                    for (var y = 0; y < area.Height; y++)
-                    for (var x = 0; x < area.Width; x++)
-                        if (mask[y * area.Width + x] != 0)
-                            patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
-                }
+                using var patch = CleanCompositor.BuildPatchBitmap(area.Width, area.Height, mask, tensor, width, softFeather, Channel);
                 token.ThrowIfCancellationRequested();
                 return CreateResult(area, source, patch, includePreview);
             }, token);

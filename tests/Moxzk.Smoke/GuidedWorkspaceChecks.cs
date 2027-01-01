@@ -270,6 +270,16 @@ internal static class GuidedWorkspaceChecks
             foreach (var name in new[] { "DetectPolicy", "ReadPolicy", "TranslatePolicy", "CleanPolicy", "FitPolicy" })
                 setup.FindControl<ComboBox>(name)!.SelectedIndex = (int)StepPolicy.Skip;
             Check(!apply.IsEnabled, "Setup allowed applying a workflow with every stage skipped.");
+            foreach (var dialog in new Window[] { window.SettingsSurface, setup })
+            {
+                Check(!dialog.ShowInTaskbar && !dialog.CanMinimize && !dialog.CanMaximize,
+                    $"{dialog.GetType().Name} should stay out of the taskbar and disallow minimize/maximize.");
+                var titleBar = dialog.FindControl<Moxzk.Desktop.Views.DialogTitleBar>("TitleBar")!;
+                Check(titleBar.FindControl<Button>("CloseDialog") is not null &&
+                    titleBar.FindControl<Button>("MinimizeDialog") is null &&
+                    titleBar.FindControl<Button>("MaximizeDialog") is null,
+                    $"{dialog.GetType().Name} title bar should expose only CloseDialog.");
+            }
             setup.FindControl<Moxzk.Desktop.Views.DialogTitleBar>("TitleBar")!.FindControl<Button>("CloseDialog")!
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!setup.IsVisible && window.Document.Workflow == previousRecipe, "Cancel changed the active recipe.");
@@ -363,6 +373,16 @@ internal static class GuidedWorkspaceChecks
                 UiPump.Until(() => window.AutomationRun is { Complete: true } run && !ReferenceEquals(previous, run) && singleStep.IsEnabled);
                 return window.AutomationRun!;
             }
+            var topStepItems = stepMenu.Items.OfType<MenuItem>().ToArray();
+            Check(topStepItems.Select(item => item.Name).SequenceEqual(
+                ["GuidedSingleScope", "GuidedSingleDetect", "GuidedSingleRead", "GuidedSingleTranslate", "GuidedSingleClean", "GuidedSingleFit", "GuidedSingleMoreMenu"]),
+                "Single-step menu top level did not keep the 5 standard steps in order plus the touch-up submenu.");
+            var moreMenuItems = topStepItems.Last().Items.OfType<MenuItem>().ToArray();
+            Check(moreMenuItems.Select(item => item.Name).SequenceEqual(
+                ["GuidedMissingClean", "GuidedReflow", "GuidedSingleAssistantPolish"]),
+                "Single-step touch-up submenu did not contain the expected secondary commands.");
+            Check(Equals(moreMenuItems.Single(item => item.Name == "GuidedReflow").Header, "จัดวางไทยตามบอลลูนใหม่"),
+                "Reflow menu item duplicated the scope text.");
             scope.SelectedIndex = 1;
             var localRun = RunOneStep("Detect");
             Check(localRun.SingleStep && localRun.Jobs is [{ Step: WorkflowStep.Detect, PageId: var id }] && id == first.Id &&

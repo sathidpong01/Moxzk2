@@ -7,41 +7,29 @@ namespace Moxzk.Desktop.Cleaning;
 internal static class FlatBalloonFill
 {
     private const int BalloonMargin = 3;
-    private const int SurfaceMargin = 4;
     private const int ColorTolerance = 10;
 
     public static CleanResult? TryCreate(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
         bool includePreview = true, SKBitmap? predecodedSource = null)
     {
         token.ThrowIfCancellationRequested();
-        var isSurface = region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText;
-        if (!isSurface && (region.Balloon is null || region.Kind.IsOutsideBalloon())) return null;
+        // Outside-balloon text must never receive a flat solid fill rectangle over textured/shaded artwork.
+        if (!region.IsBalloonTarget()) return null;
         if (area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
             mask.Length != area.Width * area.Height) return null;
 
         var text = CleanInferenceCrop.MaskBounds(area, mask, token);
         if (text.Width < 4 || text.Height < 4) return null;
-        var margin = isSurface ? SurfaceMargin : BalloonMargin;
+        const int margin = BalloonMargin;
         var left = text.Left; var top = text.Top; var right = text.Right; var bottom = text.Bottom;
-        int sLeft, sTop, sRight, sBottom;
-        if (isSurface)
-        {
-            sLeft = Math.Max(0, left - margin);
-            sTop = Math.Max(0, top - margin);
-            sRight = Math.Min(area.Width, right + margin);
-            sBottom = Math.Min(area.Height, bottom + margin);
-        }
-        else
-        {
-            sLeft = left - margin;
-            sTop = top - margin;
-            sRight = right + margin;
-            sBottom = bottom + margin;
-            if (sLeft < 0 || sTop < 0 || sRight > area.Width || sBottom > area.Height ||
-                !region.Balloon!.Contains(area.X + left - 1, area.Y + top - 1, area.X + right + 1, area.Y + bottom + 1))
-                return null;
-        }
-
+        var sLeft = left - margin;
+        var sTop = top - margin;
+        var sRight = right + margin;
+        var sBottom = bottom + margin;
+        if (sLeft < 0 || sTop < 0 || sRight > area.Width || sBottom > area.Height ||
+            !region.Balloon!.Contains(area.X + left - 1, area.Y + top - 1, area.X + right + 1, area.Y + bottom + 1))
+            return null;
+        const bool isSurface = false;
         using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
         var source = predecodedSource ?? decoded;
         if (source is null || source.Width != area.Width || source.Height != area.Height) return null;

@@ -147,7 +147,9 @@ public sealed partial class MainWindow
             await LocalClean.EnsureModelAsync(progress, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (!_closed && _cleanTarget == target) CleanStatus.Text = "กำลังสร้างตัวอย่างในเครื่อง · ยกเลิกได้";
-            var result = await LocalClean.GenerateAsync(area, mask, cancellation.Token);
+            var result = await LocalClean.GenerateAsync(area, mask, cancellation.Token,
+                includePreview: true, predecodedSource: null,
+                softFeather: !target.Region.IsBalloonTarget());
             var residue = await Task.Run(() => CleanResidue.Check(area, target.Region, mask, result, cancellation.Token), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || _cleanTarget != target || !Document.IsCurrentCleanTarget(target) || CleanMask.Revision != revision) return;

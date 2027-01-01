@@ -62,7 +62,10 @@ public sealed partial class SettingsWindow
         if (_destroy || version != _measurement) return;
         _sizes = sizes;
         DetectorStatus.Text = sizes[StorageItem.Detector] > 0 ? "พร้อม" : "ยังไม่ติดตั้ง";
-        CleanModelStatus.Text = sizes[StorageItem.Clean] > 0 ? "พร้อม" : "ยังไม่ติดตั้ง";
+        var cleanModelSize = sizes[StorageItem.Clean] ?? 0;
+        var hasBothClean = cleanModelSize >= Moxzk.Desktop.Cleaning.LocalClean.ModelSize + Moxzk.Desktop.Cleaning.TextSegmenter.ModelSize ||
+            (File.Exists(Moxzk.Desktop.Cleaning.LocalClean.ModelPath) && File.Exists(Moxzk.Desktop.Cleaning.TextSegmenter.ModelPath));
+        CleanModelStatus.Text = cleanModelSize <= 0 ? "ยังไม่ติดตั้ง" : hasBothClean ? "พร้อม" : "พร้อมบางส่วน · เตรียมเพิ่มได้";
         var ocrReady = ocrFiles == AutoOcrModels.Assets.Length;
         AutoOcrStatus.Text = ocrReady ? "พร้อม · เลือกภาษาให้อัตโนมัติ" : $"พร้อม {ocrFiles}/{AutoOcrModels.Assets.Length} ไฟล์";
         InstallAutoOcr.Content = ocrReady ? "ตรวจไฟล์ตัวอ่าน" : "เตรียมตัวอ่าน";

@@ -9,3 +9,5 @@
 *.csproj text eol=lf
 *.png binary
 *.ico binary
+*.iss text eol=crlf
+packaging/installer-license-th.txt text eol=crlf

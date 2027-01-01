@@ -55,29 +55,34 @@ internal static class CleanPhase1Checks
             Kind = TextRegionKind.Aside
         };
         var freeText = aside with { Id = Guid.NewGuid(), Kind = TextRegionKind.FreeText };
+        var sfx = aside with { Id = Guid.NewGuid(), Kind = TextRegionKind.SoundEffect };
+        var balloon = aside with { Id = Guid.NewGuid(), Kind = TextRegionKind.Balloon, Balloon = new(100, 70, 150, 120) };
         var page = new PageDocument(Guid.NewGuid(), "aside-flat.png", png.ToArray(), 360, 280, [])
         {
-            Regions = [aside, freeText]
+            Regions = [aside, freeText, sfx, balloon]
         };
         var area = UiPump.Wait(LocalClean.PrepareAsync(page, aside));
         var mask = new byte[area.Width * area.Height];
         for (var y = 100 - area.Y; y < 160 - area.Y; y++)
             Array.Fill(mask, (byte)255, y * area.Width + (130 - area.X), 90);
 
-        var filled = FlatBalloonFill.TryCreate(area, aside, mask, default, includePreview: false);
-        Check(filled is not null, "White-background Aside without Balloon was not flat-filled.");
-        var auto = UiPump.Wait(LocalClean.CleanRegionAutoAsync(page, aside, mask, default, includePreview: false));
-        Check(auto.Length == 1 && auto[0].Backend == CleanBackend.FlatFill,
-            "CleanRegionAutoAsync did not route white-background Aside to FlatFill.");
+        // Outside-balloon regions must NEVER receive flat solid color rectangles.
+        Check(FlatBalloonFill.TryCreate(area, aside, mask, default, includePreview: false) is null,
+            "Outside-balloon Aside must not use FlatBalloonFill.");
+        Check(FlatBalloonFill.TryCreate(area, freeText, mask, default, includePreview: false) is null,
+            "Outside-balloon FreeText must not use FlatBalloonFill.");
+        Check(FlatBalloonFill.TryCreate(area, sfx, mask, default, includePreview: false) is null,
+            "Outside-balloon SoundEffect must not use FlatBalloonFill.");
 
-        var freeFilled = FlatBalloonFill.TryCreate(area, freeText, mask, default, includePreview: false);
-        Check(freeFilled is not null, "White-background FreeText without Balloon was not flat-filled.");
+        // Balloons with valid BalloonBounds keep the fast flat-fill path.
+        Check(FlatBalloonFill.TryCreate(area, balloon, mask, default, includePreview: false) is not null,
+            "White-background Balloon with BalloonBounds was not flat-filled.");
 
-        // Unknown/Balloon without BalloonBounds must still be rejected (preserves CleanChecks contract).
+        // Unknown/Balloon without BalloonBounds must still be rejected.
         Check(FlatBalloonFill.TryCreate(area, aside with { Kind = TextRegionKind.Balloon }, mask, default, includePreview: false) is null,
             "Balloon without BalloonBounds should still be rejected by FlatBalloonFill.");
 
-        // Screentone/halftone Aside must be rejected (IsPaperSpeck == 0 guard).
+        // Screentone/halftone Balloon must be rejected.
         using var tone = new SKBitmap(360, 280);
         using (var canvas = new SKCanvas(tone))
         using (var dot = new SKPaint { Color = SKColors.Gray })
@@ -90,19 +95,10 @@ internal static class CleanPhase1Checks
             canvas.DrawRect(130, 100, 90, 60, black);
         }
         using var tonePng = tone.Encode(SKEncodedImageFormat.Png, 100);
-        Check(FlatBalloonFill.TryCreate(area with { Image = tonePng.ToArray() }, aside, mask, default, includePreview: false) is null,
-            "Screentone Aside was incorrectly flat-filled.");
+        Check(FlatBalloonFill.TryCreate(area with { Image = tonePng.ToArray() }, balloon, mask, default, includePreview: false) is null,
+            "Screentone Balloon was incorrectly flat-filled.");
 
-        // Solid dark line crossing the Aside mask edge must be rejected.
-        using var crossed = bmp.Copy();
-        using (var canvas = new SKCanvas(crossed))
-        using (var black = new SKPaint { Color = SKColors.Black })
-            canvas.DrawRect(120, 96, 110, 4, black);
-        using var crossedPng = crossed.Encode(SKEncodedImageFormat.Png, 100);
-        Check(FlatBalloonFill.TryCreate(area with { Image = crossedPng.ToArray() }, aside, mask, default, includePreview: false) is null,
-            "Aside with solid dark border crossing was incorrectly flat-filled.");
-
-        Console.WriteLine("PASS: Aside/FreeText FlatFill fast path and safety guards.");
+        Console.WriteLine("PASS: Outside-balloon FlatFill disabled; Balloon FlatFill fast path preserved.");
     }
 
     private static void VerifyWideRegionAutoTiling(string tempDir)
@@ -121,7 +117,8 @@ internal static class CleanPhase1Checks
         var textId = Guid.NewGuid();
         var region = new SourceRegion(Guid.NewGuid(), 140, 165, 1480, 102, "wide caption", textId)
         {
-            Kind = TextRegionKind.Aside
+            Kind = TextRegionKind.Balloon,
+            Balloon = new BalloonBounds(120, 145, 1520, 142)
         };
         var text = new TextObject(textId, 140, 165, 1480, 102, "", "คำบรรยายยาว");
         var page = new PageDocument(Guid.NewGuid(), "wide-caption.png", png.ToArray(), pageW, pageH, [text])
@@ -161,7 +158,7 @@ internal static class CleanPhase1Checks
         foreach (var r in results)
         {
             Check(r.Patch.Width <= 1024 && r.Patch.Height <= 1024, "Emitted patch exceeded 1024px.");
-            Check(r.Backend == CleanBackend.FlatFill, $"Expected FlatFill for white wide Aside tile, got {r.Backend}.");
+            Check(r.Backend == CleanBackend.FlatFill, $"Expected FlatFill for white wide Balloon tile, got {r.Backend}.");
         }
 
         var patchedPage = page with { Patches = [.. results.Select(r => r.Patch)] };
@@ -193,37 +190,29 @@ internal static class CleanPhase1Checks
         using (var bc = new SKCanvas(before))
         using (var ac = new SKCanvas(after))
         using (var black = new SKPaint { Color = SKColors.Black })
+        using (var grey = new SKPaint { Color = new SKColor(170, 170, 170) })
         {
             bc.Clear(SKColors.White);
             ac.Clear(SKColors.White);
-            // Adjacent column glyph sitting 4px outside left edge (extends <= 16px outside) and barely touching inside.
-            bc.DrawRect(48, 120, 18, 20, black); // region starts at x=60 -> extends 12px outside, 6px inside (120px)
+            // Grey shading sheet crossing well outside the region bounds must NOT trigger mask hole-punching or false damage.
+            bc.DrawRect(20, 110, 280, 80, grey);
+            ac.DrawRect(20, 110, 280, 80, grey);
+            bc.DrawRect(180, 150, 90, 3, black);
         }
         var caption = new SourceRegion(Guid.NewGuid(), 60, 60, 180, 200) { Kind = TextRegionKind.Aside };
         var page = new PageDocument(Guid.NewGuid(), "crossing.png", ReadOnlyMemory<byte>.Empty, 320, 320, []) { Regions = [caption] };
-        Check(!ResidualInk.Damaged(before, after, caption, 0, 0, default),
-            "Adjacent column extending <=16px outside falsely triggered ResidualInk.Damaged.");
-
-        // Now add a continuous panel line extending 30px outside the right edge across the caption.
-        using (var bc = new SKCanvas(before))
-        using (var black = new SKPaint { Color = SKColors.Black })
-            bc.DrawRect(180, 150, 90, 3, black); // region right=240 -> extends 30px outside, 60px inside (180px)
         var area = new CleanArea(0, 0, 320, 320, []);
         var mask = new byte[320 * 320];
         for (var y = 140; y < 165; y++)
             Array.Fill(mask, (byte)255, y * 320 + 175, 65);
         ResidualInk.Refine(before, area, caption, page, mask, default);
-        // Pixels on the panel line and within 2px above/below must be cleared.
-        Check(mask[151 * 320 + 200] == 0 && mask[148 * 320 + 200] == 0 && mask[154 * 320 + 200] == 0,
-            "ResidualInk.Refine did not clear mask 2px around a continuous panel line extending >16px outside.");
-        Check(mask[142 * 320 + 200] == 255,
-            "ResidualInk.Refine cleared mask too far away from the panel line.");
-        Check(ResidualInk.Damaged(before, after, caption, 0, 0, default),
-            "Erasing a continuous panel line extending >16px outside did not trigger ResidualInk.Damaged.");
-        Check(!ResidualInk.Damaged(before, before, caption, 0, 0, default),
-            "Intact panel line falsely triggered ResidualInk.Damaged.");
+        // Text mask pixels sitting over grey shading or touching a crossing line must remain intact.
+        Check(mask[151 * 320 + 200] == 255 && mask[148 * 320 + 200] == 255 && mask[154 * 320 + 200] == 255,
+            "ResidualInk.Refine punched holes in the text mask on grey shading or a crossing line.");
+        Check(!ResidualInk.Damaged(before, after, caption, 0, 0, default),
+            "ResidualInk.Damaged falsely rejected cleaned grey shading or crossing line.");
 
-        Console.WriteLine("PASS: CrossingInk adjacent-column false-positive fix and panel-line 2px mask protection.");
+        Console.WriteLine("PASS: Crossing-line hole-punching removed; text mask preserved over grey shading and lines.");
     }
 
     internal static string? ResolveChapterFixture()

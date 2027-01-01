@@ -758,7 +758,8 @@ internal static partial class McpChecks
             var polishPage = CreateFixturePage("polish-existing.png", polishRegion) with { Texts = [polishText, standalone] };
             var polishMenuBtn = window.FindControl<Button>("GuidedSingleStep")!;
             var polishMenu = (MenuFlyout)polishMenuBtn.Flyout!;
-            var polishItem = polishMenu.Items.OfType<MenuItem>().Single(i => i.Name == "GuidedSingleAssistantPolish");
+            var moreMenu = polishMenu.Items.OfType<MenuItem>().Single(i => i.Name == "GuidedSingleMoreMenu");
+            var polishItem = moreMenu.Items.OfType<MenuItem>().Single(i => i.Name == "GuidedSingleAssistantPolish");
             var emptyOnlyPage = CreateFixturePage("no-text.png");
             window.Document.LoadProject([emptyOnlyPage], workflow: repairRecipe);
             Dispatcher.UIThread.RunJobs();

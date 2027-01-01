@@ -36,7 +36,7 @@ internal sealed class LocalStorage(string directory)
         return item switch
         {
             StorageItem.Detector => (models, [Path.GetFileName(LocalDetection.ModelPath)]),
-            StorageItem.Clean => (models, [Path.GetFileName(LocalClean.ModelPath)]),
+            StorageItem.Clean => (models, [Path.GetFileName(LocalClean.ModelPath), Path.GetFileName(TextSegmenter.ModelPath)]),
             StorageItem.AutoOcr => (Child(models, Path.GetFileName(AutoOcrModels.DirectoryPath)), AutoOcrModels.InstalledNames),
             StorageItem.Gpu => (Child(models, GpuAddon.Version), GpuAddon.InstalledNames),
             _ => throw new ArgumentOutOfRangeException(nameof(item))
@@ -110,7 +110,9 @@ internal sealed class LocalStorage(string directory)
             case StorageItem.Clean:
                 GpuAcceleration.WithWorkerStopped(() =>
                 {
-                    if (!(item == StorageItem.Detector ? LocalDetection.ReleaseCachedModel() : LocalClean.ReleaseCachedModel()))
+                    if (!(item == StorageItem.Detector
+                        ? LocalDetection.ReleaseCachedModel()
+                        : LocalClean.ReleaseCachedModel() && TextSegmenter.ReleaseCachedModel()))
                         throw new IOException("โมเดลกำลังทำงาน");
                     DeleteFiles();
                 });

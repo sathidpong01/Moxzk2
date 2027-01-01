@@ -88,14 +88,22 @@ public static class PageExport
         }
     }
 
-    public static Task FolderAsync(string folder, ImmutableArray<PageDocument> pages, ExportImageFormat format = ExportImageFormat.Png,
-        int quality = 92, CancellationToken cancellationToken = default, bool allowOverflow = false) => Task.Run(async () =>
+    public static Task<bool> FolderAsync(string folder, ImmutableArray<PageDocument> pages, ExportImageFormat format = ExportImageFormat.Png,
+        int quality = 92, CancellationToken cancellationToken = default, bool allowOverflow = false,
+        Func<IReadOnlyList<string>, Task<bool>>? confirmOverwrite = null) => Task.Run(async () =>
     {
         var extension = Extension(format);
         var paths = Enumerable.Range(1, pages.Length).Select(i => Path.Combine(folder, $"{i:D4}{extension}")).ToArray();
-        if (paths.Any(Path.Exists)) throw new ExportConflictException();
+        var originals = paths.Select(InspectTarget).ToArray();
+        var conflicts = paths.Where((_, i) => originals[i] != null).Select(path => Path.GetFileName(path)).ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (conflicts.Length > 0)
+        {
+            if (confirmOverwrite is null) throw new ExportConflictException();
+            if (!await Dispatcher.UIThread.InvokeAsync(() => confirmOverwrite(conflicts))) return false;
+        }
 
-        // Finish rendering the entire set before making any file visible. Never overwrite folder contents.
+        // Render the whole set before replacing any approved file.
         var staged = new List<string>();
         try
         {
@@ -112,21 +120,70 @@ public static class PageExport
                 staged.Add(temp);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            for (var i = 0; i < staged.Count; i++)
-                File.Move(staged[i], paths[i], overwrite: false);
+            for (var i = 0; i < paths.Length; i++)
+                if (InspectTarget(paths[i]) != originals[i]) throw new ExportConflictException();
+            cancellationToken.ThrowIfCancellationRequested();
+            PublishFolder(staged, paths, originals);
+            return true;
         }
         finally
         {
-            foreach (var path in staged)
-            {
-                try { File.Delete(path); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            foreach (var path in staged) DeleteTemporary(path);
         }
     }, cancellationToken);
 
+    private readonly record struct FileStamp(long Length, DateTime Modified);
+
+    private static FileStamp? InspectTarget(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.Exists) return new(file.Length, file.LastWriteTimeUtc);
+        if (Directory.Exists(path)) throw new ExportDirectoryConflictException();
+        return null;
+    }
+
+    private static void PublishFolder(List<string> staged, string[] paths, FileStamp?[] originals)
+    {
+        // Keep originals until all pages have been published, in case a later file is locked.
+        var published = 0;
+        try
+        {
+            for (; published < paths.Length; published++)
+            {
+                if (originals[published] is null)
+                    File.Move(staged[published], paths[published]);
+                else
+                    File.Replace(staged[published], paths[published], staged[published] + ".bak");
+            }
+        }
+        catch
+        {
+            for (var i = published - 1; i >= 0; i--)
+            {
+                // If recovery itself fails, leave the backup on disk.
+                try
+                {
+                    if (originals[i] is null) File.Delete(paths[i]);
+                    else File.Move(staged[i] + ".bak", paths[i], overwrite: true);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            throw;
+        }
+        for (var i = 0; i < paths.Length; i++)
+            if (originals[i] != null) DeleteTemporary(staged[i] + ".bak");
+    }
+
+    private static void DeleteTemporary(string path)
+    {
+        try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     internal sealed class ExportConflictException : IOException;
+    internal sealed class ExportDirectoryConflictException : IOException;
 
     public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap>? artwork = null,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<Guid, int>? pageNumbers = null,

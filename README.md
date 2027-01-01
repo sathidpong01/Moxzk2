@@ -5,7 +5,7 @@
 # Moxzk
 
 โปรแกรมแปล ลบข้อความเดิม และจัดข้อความมังงะภาษาไทยบน **Windows x64**  
-รุ่นพัฒนา `2.5.0-preview.1` พัฒนาด้วย .NET 10 และ Avalonia
+รุ่น `3.0.0` พัฒนาด้วย .NET 10 และ Avalonia
 
 [![Windows Preview](https://github.com/sathidpong01/Moxzk2/actions/workflows/windows-preview.yml/badge.svg)](https://github.com/sathidpong01/Moxzk2/actions/workflows/windows-preview.yml)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4)
@@ -21,7 +21,7 @@
 
 Moxzk รวมขั้นตอนทำงานมังงะตั้งแต่เพิ่มภาพทั้งตอน ตรวจกรอบคำพูด อ่านต้นฉบับ (OCR) แปลเป็นภาษาไทย ลบข้อความเดิม (Clean) จัดวางลงบอลลูน (Fit) ไปจนถึงส่งออกเป็นภาพหรือไฟล์ ZIP บนหน้าจอภาษาไทย
 
-> รุ่น Avalonia อยู่ระหว่างพัฒนาบนสาขา `main` หากมีชุด Portable ให้แตก ZIP ทั้งชุดแล้วเปิด `Moxzk.Desktop.exe` หากใช้ซอร์สโค้ดให้เริ่มที่ [Run](#run)
+> หากใช้ชุดติดตั้งให้เปิด **Moxzk** จากเมนู Start หากใช้ชุด Portable ให้แตก ZIP ทั้งชุดแล้วเปิด `Moxzk.Desktop.exe` หรือหากรันจากซอร์สโค้ดให้เริ่มที่ [Run](#run)
 
 ## จุดเด่น
 

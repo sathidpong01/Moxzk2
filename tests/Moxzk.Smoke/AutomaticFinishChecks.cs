@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -189,6 +190,17 @@ internal static class AutomaticFinishChecks
                     pixels.GetPixel(210, 110) == SKColors.LightGray, "Clean output lost exclusive or shared mask pixels.");
             }
             Frame("finished-with-review-notes"); window.Width = 1100; window.Height = 650; window.UpdateLayout(); Frame("finished-compact");
+            var readyZip = Path.Combine(directory, "ready-pages.zip");
+            File.WriteAllText(readyZip, "previous archive");
+            window.ExportPickerOverride = folder => Task.FromResult<string?>(folder ? null : readyZip);
+            window.FindControl<MenuItem>("ExportReadyMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            UiPump.Until(() => ButtonNamed("ExportButton").IsEnabled);
+            window.ExportPickerOverride = null;
+            var ready = run.ReadyPageIds(window.Document.Pages);
+            using (var zip = ZipFile.OpenRead(readyZip))
+                Check(zip.Entries.Select(entry => entry.Name[..4]).SequenceEqual(window.Document.Pages
+                    .Select((page, i) => (page.Id, Number: i + 1)).Where(p => ready.Contains(p.Id)).Select(p => $"{p.Number:D4}")),
+                    "Ready ZIP replacement lost the original page numbers or included an unfinished page.");
             Click("GuidedPrimary");
             UiPump.Until(() => window.FindControl<StackPanel>("GuidedReviewPanel")!.IsVisible);
             Check(window.AutomationRun == run && handler.Calls == 4 && !progress.IsVisible, "Review restarted work or sent requests.");
@@ -267,7 +279,8 @@ internal static class AutomaticFinishChecks
                 window.AddImages([UiPump.Wait(ImageImport.ReadAsync(oldPage.Name, image))]);
             var callsBeforeClean = handler.Calls;
             var menu = (MenuFlyout)window.FindControl<Button>("GuidedSingleStep")!.Flyout!;
-            menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "MissingClean"))
+            var moreMenu = menu.Items.OfType<MenuItem>().Single(item => item.Name == "GuidedSingleMoreMenu");
+            moreMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "MissingClean"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             UiPump.Until(() => window.AutomationRun is { Complete: true });
             Check(window.AutomationRun is { MissingCleanOnly: true } cleanRun &&

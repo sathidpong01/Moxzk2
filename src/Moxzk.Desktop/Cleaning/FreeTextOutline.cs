@@ -13,7 +13,7 @@ internal static class FreeTextOutline
     internal static bool Extend(SKBitmap image, CleanArea area, SourceRegion region, PageDocument page,
         byte[] mask, CancellationToken token)
     {
-        if (region.Kind != TextRegionKind.FreeText || region.Balloon != null || !mask.Contains((byte)255)) return false;
+        if (!region.Kind.IsOutsideBalloon() || region.Balloon != null || !mask.Contains((byte)255)) return false;
         var w = area.Width;
         var h = area.Height;
         // The Clean crop already has 96 px of context. Inspect past the detector rectangle
