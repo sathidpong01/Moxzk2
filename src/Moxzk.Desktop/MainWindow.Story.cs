@@ -90,8 +90,8 @@ public sealed partial class MainWindow
         else
         {
             var reference = PageTranslation.Reference(Document.Pages, Document.Story with { Accumulate = true }, memory.PageId, _translationPreferences.Language);
-            var compatible = memory.SourceStamp == PageTranslation.DialogueStamp(Document.Pages.First(p => p.Id == memory.PageId)) &&
-                memory.OwnerStamp == reference.OwnerStamp && memory.PrefixStamp == reference.PrefixStamp;
+            var compatible = PageTranslation.CompatibleMemory(Document.Pages.First(p => p.Id == memory.PageId),
+                Document.Story, reference.OwnerStamp, reference.PrefixStamp, out _) is not null;
             preview = (compatible ? "" : "สรุปนี้ใช้กับข้อมูลเดิม\n\n") + PageTranslation.Summaries([reference.Summary, $"หน้า {Document.Pages.IndexOf(Document.Pages.First(p => p.Id == memory.PageId)) + 1} · {Document.Pages.First(p => p.Id == memory.PageId).Name}\n{memory.Summary}"]) +
                 (memory.Terms.IsEmpty ? "" : "\n\n" + string.Join('\n', memory.Terms.Select(t => $"{t.Source} → {t.Translation}")));
         }

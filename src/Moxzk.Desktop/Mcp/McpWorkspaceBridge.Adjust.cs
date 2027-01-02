@@ -332,10 +332,11 @@ public sealed partial class McpWorkspaceBridge
             var preparedTexts = await Task.Run(() =>
             {
                 var updatedMap = new Dictionary<Guid, TextObject>(pendingList.Count);
-                foreach (var (_, candidate, autoShrink) in pendingList)
+                foreach (var (existing, candidate, autoShrink) in pendingList)
                 {
                     token.ThrowIfCancellationRequested();
                     var final = candidate;
+                    var textChanged = !string.Equals(candidate.Text, existing.Text, StringComparison.Ordinal);
                     if (autoShrink && TextFitting.Overflows(capturedPage, final))
                     {
                         final = final with
@@ -343,6 +344,8 @@ public sealed partial class McpWorkspaceBridge
                             FontSize = TextFitting.FontSizeToFit(capturedPage, final) ?? TextFitting.MinimumAutomaticFontSize
                         };
                     }
+                    if (textChanged && !final.Text.Contains('\n'))
+                        final = ThaiLineBreaking.Materialize(final);
                     updatedMap[final.Id] = final;
                 }
                 return (

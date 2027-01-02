@@ -210,6 +210,7 @@ internal static class LetteringOutline
         var y = 0.0;
         foreach (var line in layout.TextLines)
         {
+            var shift = PageDrawing.LineBaselineShift(layout, line);
             var runs = new List<RunSpec>();
             var x = line.Start;
             foreach (var run in line.TextRuns.OfType<DrawableTextRun>())
@@ -218,7 +219,7 @@ internal static class LetteringOutline
                 {
                     var glyphs = shaped.GlyphRun;
                     var originX = x;
-                    var originY = y + line.Baseline - shaped.Baseline;
+                    var originY = y + shift + line.Baseline - shaped.Baseline;
                     var baseX = originX + glyphs.BaselineOrigin.X;
                     var baseY = originY + glyphs.BaselineOrigin.Y;
                     var glyphSpecs = new GlyphSpec[glyphs.GlyphInfos.Count];

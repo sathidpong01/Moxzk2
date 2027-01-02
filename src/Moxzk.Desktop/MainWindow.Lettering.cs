@@ -108,19 +108,29 @@ public sealed partial class MainWindow
                 {
                     size = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize;
                     lettering = lettering with { FontSize = size.Value };
-                    if (output.Kind != TextRegionKind.BackgroundText)
+                    var effectiveKind = output.Kind ?? region.Kind;
+                    if (effectiveKind != TextRegionKind.BackgroundText)
                         lettering = AutomaticLettering.InitialAngle(page, region, lettering);
+                    if (appearance?.AutomaticSize is null && !output.Text.Contains('\n') &&
+                        effectiveKind != TextRegionKind.BackgroundText)
+                        lettering = ThaiLineBreaking.Materialize(lettering);
                 }
             }
-            else if (existing is not null) lettering = existing with { Text = output.Text };
+            else if (existing is not null)
+            {
+                var nextText = ThaiLineBreaking.RetranslatedText(existing.Text, output.Text);
+                lettering = existing with { Text = nextText, Wrap = null };
+                if (fitNewLettering && !nextText.Contains('\n'))
+                    lettering = ThaiLineBreaking.Materialize(lettering);
+            }
             else return false;
             using var layout = PageDrawing.CreateTextLayout(lettering);
             var overflow = TextFitting.Overflows(page, lettering, layout);
             overflows |= overflow;
-            TextObject? placed = existing is null && lettering.Angle.HasValue ? lettering : null;
+            TextObject? placed = existing is null && (lettering.Angle.HasValue || lettering.Text != output.Text) ? lettering : null;
             if (!overflow && appearance is { Frame: not null, AutomaticSize: null })
                 placed = TextFitting.CenterInSafeFrame(lettering, layout);
-            prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });
+            prepared.Add(new(frame.Target, lettering.Text, size, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });
         }
         return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory, fontFamily);
     }

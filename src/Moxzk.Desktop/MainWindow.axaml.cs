@@ -426,7 +426,10 @@ public sealed partial class MainWindow : Window
             TranslationChangedHint.Text = missingSource ? "ยังเก็บคำแปลไว้ · ใส่ต้นฉบับก่อนตรวจอีกครั้ง" :
                 "ตรวจคำแปลเดิมกับต้นฉบับที่แก้ไข";
             KeepTranslationButton.IsEnabled = !missingSource;
-            TranslationText.Text = multiple ? "" : text?.Text ?? "";
+            var editingInline = TranslationText.IsKeyboardFocusWithin && text is { Wrap: null } &&
+                (TranslationText.Text ?? "") == text.Text;
+            if (!editingInline)
+                TranslationText.Text = multiple || text is null ? "" : Imaging.ThaiLineBreaking.EditableText(text);
             TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ" : "ข้อความแปลที่จะแสดงบนหน้า";
             RefreshTypography();
             UpdateFloatingToolbar();
@@ -583,7 +586,9 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (Document.SelectedText is not { } text) return;
-        var next = text with { Text = TranslationText.Text ?? "" };
+        var edited = TranslationText.Text ?? "";
+        if (edited == Imaging.ThaiLineBreaking.EditableText(text)) return;
+        var next = text with { Text = edited, Wrap = null };
         if (next == text) return;
         Document.BeginEdit();
         Document.UpdateText(next);

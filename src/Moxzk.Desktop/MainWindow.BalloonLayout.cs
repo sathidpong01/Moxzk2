@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             }
             Notify(ToastActivity.Fit, failed > 0 ? ToastKind.Warning : changed > 0 ? ToastKind.Success : ToastKind.Information,
                 $"จัดไทยตามบอลลูนแล้ว {changed} กรอบ", $"ข้าม {skipped} กรอบ · ไม่สำเร็จ {failed} หน้า",
-                "ใช้กับข้อความไทยกึ่งกลางที่ไม่ขึ้นบรรทัดเองและมีพื้นที่ปลอดภัย · Ctrl+Z ย้อนทีละหน้า");
+                "ใช้กับข้อความไทยกึ่งกลางที่มีพื้นที่ปลอดภัยในบอลลูน · Ctrl+Z ย้อนทีละหน้า");
         }
         catch (OperationCanceledException)
         {

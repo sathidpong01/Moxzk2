@@ -70,10 +70,12 @@ public sealed partial class WorkflowCache : IDisposable
             value.BalloonLayouts.All(p => p.Key != Guid.Empty && p.Value is not null &&
                 p.Value.Frame is { } bounds && bounds.X >= 0 && bounds.Y >= 0 && bounds.Width >= 1 && bounds.Height >= 1 &&
                 double.IsFinite(bounds.X + bounds.Width + bounds.Y + bounds.Height) &&
-                p.Value.FontSize is >= 12 and <= 999 && p.Value.Wrap?.Valid() != false) &&
+                p.Value.FontSize is >= 12 and <= 999 && p.Value.Wrap?.Valid() != false &&
+                (p.Value.WrappedText is null || p.Value.WrappedText.Length is > 0 and <= 512)) &&
             value.LetteringAppearances.Count <= 1000 && value.LetteringAppearances.All(p => p.Key != Guid.Empty && p.Value is not null &&
                 (p.Value.AutomaticSize is not { } size || (p.Value.Frame is not null && double.IsFinite(size) && size is >= 12 and <= 999)) &&
                 (p.Value.Wrap is not { } wrap || (p.Value.AutomaticSize is not null && wrap.Valid())) &&
+                (p.Value.WrappedText is not { } wrappedText || (p.Value.AutomaticSize is not null && wrappedText.Length is > 0 and <= 512)) &&
                 (p.Value.Frame is not { } f || (p.Value.GeometryStamp is { Length: 64 } stamp && ValidHash(stamp) &&
                     double.IsFinite(f.X + f.Width) && double.IsFinite(f.Y + f.Height) &&
                     f.X >= 0 && f.Y >= 0 && f.Width >= 1 && f.Height >= 1)) &&

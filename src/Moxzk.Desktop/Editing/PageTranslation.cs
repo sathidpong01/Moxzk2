@@ -36,11 +36,13 @@ public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWi
     public double? AutomaticSize { get; init; }
     public DialogueScale? Dialogue { get; init; }
     public BalloonWrap? Wrap { get; init; }
+    public string? WrappedText { get; init; }
 
     internal TextObject Apply(TextObject text)
     {
         if (Frame is { } f) text = text with { X = f.X, Y = f.Y, Width = f.Width, Height = f.Height };
-        if (AutomaticSize is { } size) text = text with { FontSize = size, Wrap = Wrap };
+        if (AutomaticSize is { } size)
+            text = text with { FontSize = size, Text = WrappedText ?? text.Text, Wrap = WrappedText is not null ? null : Wrap };
         return text with { Color = Color, Bold = Bold, OutlineWidth = OutlineWidth, OutlineColor = OutlineColor };
     }
 }
@@ -435,12 +437,40 @@ public static class PageTranslation
         crops = page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(FrameWork.Geometry)
     });
 
-    // Preserve the existing story fingerprints across crop corrections and project upgrades.
-    internal static string DialogueStamp(PageDocument page) => Hash(new
+    // Pending translation requests use the exact output, including manual line edits.
+    internal static string DialogueStamp(PageDocument page) => DialogueStamp(page, false);
+
+    private static string DialogueStamp(PageDocument page, bool forMemory)
     {
-        regions = page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(r => new { r.Id, r.Source, r.TextId, text = page.Texts.FirstOrDefault(t => t.Id == r.TextId)?.Text ?? "" }).ToArray(),
-        standalone = page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source)).OrderBy(t => t.Id).Select(t => new { t.Id, t.Source, t.Text }).ToArray()
-    });
+        string Output(string value) => forMemory && value.AsSpan().ContainsAny('\r', '\n') &&
+            value.AsSpan().ContainsAnyInRange('\u0E00', '\u0E7F') ? Imaging.ThaiLineBreaking.Unwrap(value) : value;
+        return Hash(new
+        {
+            regions = page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source))
+                .Select(r => new { r.Id, r.Source, r.TextId, text = Output(page.Texts.FirstOrDefault(t => t.Id == r.TextId)?.Text ?? "") }).ToArray(),
+            standalone = page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source))
+                .OrderBy(t => t.Id).Select(t => new { t.Id, t.Source, Text = Output(t.Text) }).ToArray()
+        });
+    }
+
+    // Formatting must not invalidate a page summary or the chain of summaries after it.
+    // Keep the original stamp for projects that saved literal multiline output.
+    internal static string MemoryStamp(PageDocument page, PageMemory? saved = null)
+    {
+        var stamp = DialogueStamp(page, true);
+        if (saved is not null && saved.SourceStamp != stamp && page.Texts.Any(t => t.Text.AsSpan().ContainsAny('\r', '\n')) &&
+            saved.SourceStamp == DialogueStamp(page)) return saved.SourceStamp;
+        return stamp;
+    }
+
+    internal static PageMemory? CompatibleMemory(PageDocument page, StoryContext owner, string ownerStamp,
+        string prefix, out string sourceStamp)
+    {
+        var saved = owner.Memories.FirstOrDefault(m => m.PageId == page.Id);
+        sourceStamp = MemoryStamp(page, saved);
+        return saved != null && saved.SourceStamp == sourceStamp && saved.PrefixStamp == prefix &&
+            saved.OwnerStamp == ownerStamp ? saved : null;
+    }
 
     public static TranslationReference Reference(ImmutableArray<PageDocument> pages, StoryContext owner, Guid pageId, string language) =>
         Reference(pages, owner, pageId, language, forLayout: false);
@@ -456,8 +486,7 @@ public static class PageTranslation
             foreach (var page in pages.TakeWhile(p => p.Id != pageId))
             {
                 if (!forLayout) referencePages.Add(page);
-                var sourceStamp = DialogueStamp(page);
-                var memory = owner.Memories.FirstOrDefault(m => m.PageId == page.Id && m.SourceStamp == sourceStamp && m.PrefixStamp == stamp && m.OwnerStamp == ownerStamp);
+                var memory = CompatibleMemory(page, owner, ownerStamp, stamp, out var sourceStamp);
                 if (memory is not null)
                 {
                     if (!forLayout && memory.Summary.Length > 0) summaries.Add(new SummaryEntry(pages.IndexOf(page) + 1, page.Name, memory.Summary));
@@ -472,13 +501,14 @@ public static class PageTranslation
         {
             if (owner.Accumulate)
             {
-                var current = owner.Memories.FirstOrDefault(m => m.PageId == pageId && m.PrefixStamp == stamp &&
-                    m.OwnerStamp == ownerStamp && m.SourceStamp == DialogueStamp(sources));
+                var current = CompatibleMemory(sources, owner, ownerStamp, stamp, out _);
                 if (current != null)
                     foreach (var term in current.Terms) terms[term.Source] = term;
             }
             return new(owner with { Memories = [] }, "",
-                [.. terms.Values.Where(t => sources.Texts.Any(text => text.Text.Contains(t.Translation, StringComparison.Ordinal)))],
+                [.. terms.Values.Where(t => sources.Texts.Any(text =>
+                    text.Text.Contains(t.Translation, StringComparison.Ordinal) ||
+                    Imaging.ThaiLineBreaking.Unwrap(text.Text).Contains(t.Translation, StringComparison.Ordinal)))],
                 stamp, ownerStamp);
         }
         var dialogue = Frames(Guid.Empty, sources);
@@ -583,7 +613,7 @@ public sealed partial class EditorDocument
             var text = updated.Texts.FirstOrDefault(t => t.Id == output.Target.TextId);
             if (text is not null)
             {
-                var translated = text with { Text = output.Text };
+                var translated = text with { Text = output.Text, Wrap = null };
                 updated = updated with { Texts = updated.Texts.Replace(text, translated) };
                 if (updated.Regions.FirstOrDefault(r => r.TextId == text.Id) is { } linked)
                     updated = updated with { Regions = updated.Regions.Replace(linked,
@@ -613,7 +643,7 @@ public sealed partial class EditorDocument
         {
             const string fallbackLabel = "อ้างอิงต้นฉบับ · โมเดลไม่ได้ส่งสรุป\n";
             memory ??= new(fallbackLabel + PageTranslation.Summaries(target.Frames.Select(f => f.Source), 2000 - fallbackLabel.Length), []);
-            var record = new PageMemory(page.Id, PageTranslation.DialogueStamp(updated), reference.PrefixStamp, reference.OwnerStamp, memory.Summary, memory.Terms);
+            var record = new PageMemory(page.Id, PageTranslation.MemoryStamp(updated), reference.PrefixStamp, reference.OwnerStamp, memory.Summary, memory.Terms);
             story = story with { Memories = [.. story.Memories.Where(m => m.PageId != page.Id), record] };
             story.Validate();
         }

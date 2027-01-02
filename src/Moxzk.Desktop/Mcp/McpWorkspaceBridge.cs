@@ -1074,10 +1074,14 @@ public sealed partial class McpWorkspaceBridge
                             placed = lettering;
                         }
                         // Keep raw Thai intact even when the contour has no usable line plan.
-                        if (autoFit) placed = lettering with
+                        if (autoFit)
                         {
-                            FontSize = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize
-                        };
+                            placed = lettering with
+                            {
+                                FontSize = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize
+                            };
+                            if (!output.Text.Contains('\n')) placed = ThaiLineBreaking.Materialize(placed);
+                        }
                         using var layout = PageDrawing.CreateTextLayout(placed);
                         if (appearance?.Frame is not null && !TextFitting.Overflows(placed, layout))
                             placed = TextFitting.CenterInSafeFrame(placed, layout);
@@ -1085,13 +1089,16 @@ public sealed partial class McpWorkspaceBridge
                     else if (appearance?.AutomaticSize is null)
                         placed = McpLettering.Place(capture.Page, region, lettering,
                             region.Kind.IsOutsideBalloon() ? output.Kind ?? region.Kind : region.Kind, words, token, appearance?.Frame);
-                    if (autoFit && output.Kind != TextRegionKind.BackgroundText)
+                    if (autoFit && (output.Kind ?? region.Kind) != TextRegionKind.BackgroundText)
                         placed = AutomaticLettering.InitialAngle(capture.Page, region, placed);
                     list.Add(new(frame.Target, placed.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });
                 }
                 else if (existing is not null)
                 {
-                    list.Add(new(frame.Target, output.Text, null, null, output.Kind) { Speech = output.Speech });
+                    var nextText = ThaiLineBreaking.RetranslatedText(existing.Text, output.Text);
+                    var replaced = existing with { Text = nextText, Wrap = null };
+                    if (autoFit && !nextText.Contains('\n')) replaced = ThaiLineBreaking.Materialize(replaced);
+                    list.Add(new(frame.Target, replaced.Text, null, null, output.Kind) { Speech = output.Speech });
                 }
                 else
                 {
@@ -1512,12 +1519,7 @@ public sealed partial class McpWorkspaceBridge
             if (page.Id == pageId)
                 break;
 
-            var sourceStamp = PageTranslation.DialogueStamp(page);
-            var memory = owner.Memories.FirstOrDefault(m =>
-                m.PageId == page.Id &&
-                m.SourceStamp == sourceStamp &&
-                m.PrefixStamp == stamp &&
-                m.OwnerStamp == ownerStamp);
+            var memory = PageTranslation.CompatibleMemory(page, owner, ownerStamp, stamp, out var sourceStamp);
 
             if (memory is not null && !string.IsNullOrWhiteSpace(memory.Summary))
                 entries.Add(new SummaryEntry(i + 1, page.Name, memory.Summary));

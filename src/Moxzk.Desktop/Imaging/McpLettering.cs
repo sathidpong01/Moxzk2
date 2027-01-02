@@ -12,7 +12,7 @@ internal static class McpLettering
         return Ellipsis(source) && Ellipsis(translation);
     }
 
-    private static readonly string[] Endings = ["นี่นา", "คนนึง", "คนหนึ่ง", "ใช่ไหม", "หรือไง", "นั่นแหละ"];
+    private static readonly string[] Endings = ["นี่นา", "คนนึง", "คนหนึ่ง", "ใช่ไหม", "ใช่มั้ย", "ใช่ปะ", "หรือไง", "รึเปล่า", "นั่นแหละ"];
     // Standard Thai-transliterated attached honorific suffixes (longest first).
     private static readonly string[] AttachedHonorifics = ["เซนเซย์", "เซนเซ", "เซ็นไป", "เซ็มไป", "ซามะ", "โดโนะ", "คุง", "จัง", "ซัง"];
 
@@ -43,7 +43,7 @@ internal static class McpLettering
     }
 
     private static bool Orphan(string line) =>
-        line.TrimEnd('!', '?', '…', '.', '~', 'ๆ') is "นา" or "นึง" or "นะ" or "สิ" or "ล่ะ" or "ครับ" or "ค่ะ" or "คะ" or "เหรอ";
+        line.TrimEnd('!', '?', '…', '.', '~', '〜', '～', 'ๆ', '♡', '♥', '♪', '★', '☆', '✨') is "นา" or "นึง" or "นะ" or "สิ" or "ล่ะ" or "น่ะ" or "เนี่ย" or "วะ" or "จ๊ะ" or "ครับ" or "ค่ะ" or "คะ" or "เหรอ" or "หรอ";
 
     internal static bool SplitsTerm(TextObject text, string[] words)
     {
@@ -58,9 +58,10 @@ internal static class McpLettering
     internal static bool Awkward(TextObject text)
     {
         if (!text.Text.Any(c => c is >= 'ก' and <= '๛')) return false;
+        var flat = text.Text.ReplaceLineEndings("");
         var parts = RenderedLines(text);
         return parts.Length > 1 && (Orphan(parts[^1]) ||
-            Endings.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w))));
+            Endings.Any(w => Count(flat, w) > parts.Sum(line => Count(line, w))));
     }
 
     private static string[] RenderedLines(TextObject text)
@@ -192,7 +193,10 @@ internal static class McpLettering
 
         if (kind is TextRegionKind.Balloon or TextRegionKind.Aside && text.Text.Length <= 512 &&
             !text.Text.Contains('\n') && text.Text.Any(c => c is >= 'ก' and <= '๛'))
+        {
             text = Balance(text, names, token);
+            text = ThaiLineBreaking.Materialize(text);
+        }
         using var layout = PageDrawing.CreateTextLayout(text);
         if (TextFitting.Overflows(text, layout)) return text;
         var offset = TextFitting.DrawingOffset(text, layout);
@@ -270,7 +274,7 @@ internal static class McpLettering
             var text = entry.NewLettering!;
             if (text.FontSize <= ceiling) continue;
             var region = page.Regions.First(r => r.Id == entry.Target.RegionId);
-            var next = Place(page, region, text with { FontSize = ceiling }, region.Kind, words, token);
+            var next = Place(page, region, text with { Text = ThaiLineBreaking.Unwrap(text.Text), FontSize = ceiling }, region.Kind, words, token);
             if (next.FontSize >= median && !TextFitting.Overflows(next))
                 batch[batch.IndexOf(entry)] = entry with { NewLettering = next, InitialFontSize = next.FontSize, Text = next.Text };
         }
@@ -298,7 +302,7 @@ internal static class McpLettering
             }
         }
         foreach (var cut in cuts.Reverse())
-            value = value[cut - 1] == ' ' ? value[..(cut - 1)] + "\n" + value[cut..] : value.Insert(cut, "\n");
+            value = value.Insert(cut, "\n");
         return value;
     }
 

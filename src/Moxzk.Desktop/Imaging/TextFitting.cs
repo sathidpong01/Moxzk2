@@ -35,11 +35,12 @@ public static class TextFitting
         var y = 0.0;
         foreach (var line in layout.TextLines)
         {
+            var shift = PageDrawing.LineBaselineShift(layout, line);
             if (line.Extent > 0)
             {
                 var left = line.Start + line.OverhangLeading;
                 var right = line.Start + line.WidthIncludingTrailingWhitespace - line.OverhangTrailing;
-                var bottom = y + line.Height + line.OverhangAfter;
+                var bottom = y + shift + line.Height + line.OverhangAfter;
                 var ink = new Rect(left, bottom - line.Extent, Math.Max(0, right - left), line.Extent);
                 bounds = bounds?.Union(ink) ?? ink;
             }
@@ -49,7 +50,7 @@ public static class TextFitting
             {
                 if (run is ShapedTextRun shaped && UnderlineBounds(shaped) is { } underline)
                 {
-                    var stroke = underline.Translate(new Vector(x, y + line.Baseline - shaped.Baseline));
+                    var stroke = underline.Translate(new Vector(x, y + shift + line.Baseline - shaped.Baseline));
                     bounds = bounds?.Union(stroke) ?? stroke;
                 }
                 x += run.Size.Width;

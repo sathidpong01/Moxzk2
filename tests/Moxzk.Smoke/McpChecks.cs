@@ -1454,12 +1454,20 @@ internal static partial class McpChecks
         }
 
         var path = Path.Combine(directory, "chapter.mzk");
-        UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [.. pages]) { Story = new() { Accumulate = true } }));
+        // Exercise MCP lettering, Fit, story memory and export independently of optional Clean inference.
+        UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [.. pages])
+        {
+            Story = new() { Accumulate = true }, Workflow = WorkflowRecipe.FullAutomatic with { Clean = StepPolicy.Skip }
+        }));
         window.Document.MarkSaved(window.Document.CaptureSnapshot());
         Check(UiPump.Wait(window.OpenProjectFromAsync(path)), "Chapter open failed.");
         window.LocateAssistantCliOverride = () => "mock";
         window.PrepareAssistantEnvOverride = _ => Task.FromResult<(bool, string, string?)>((true, "ok", null));
-        window.LaunchAssistantOverride = _ => Process.GetCurrentProcess();
+        window.LaunchAssistantOverride = options =>
+        {
+            File.WriteAllText(AssistantSession.StatePath(options.RunId!.Value), Environment.ProcessId.ToString());
+            return Process.GetCurrentProcess();
+        };
         Click(window.FindControl<Button>("GuidedPrimary")!);
         UiPump.Until(() => window.HasActiveAssistantSession);
         var plan = window.AssistantPlan!;
@@ -1500,6 +1508,9 @@ internal static partial class McpChecks
             Check(!failed && result!["appliedCount"]!.GetValue<int>() == entries.Count, message);
             applied += entries.Count;
         }
+        // End the mock CLI like a real run. Reopening during a live session prompts for cancellation.
+        File.WriteAllText(AssistantSession.StatePath(plan.Id), "done");
+        UiPump.Until(() => !window.HasActiveAssistantSession);
         Check(applied > 0 && UiPump.Wait(window.SaveProjectToAsync(path)) &&
             UiPump.Wait(window.OpenProjectFromAsync(path)), "Chapter save/reopen failed.");
         var reopened = window.Document.Pages;
@@ -2695,14 +2706,19 @@ internal static partial class McpChecks
             });
             Check(!adjApply.IsError && adjApply.Json!["appliedCount"]!.GetValue<int>() == 1,
                 $"adjust_lettering setup apply failed: {adjApply.Text}");
-            var createdLeft = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Text == "หยุดนะ!!");
-            var createdRight = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Text == "ไม่รู้เรื่อง");
-            // Attach a stale Wrap and set outlineWidth=0 on left to verify default white outlineColor and Wrap clearing.
+            var createdLeft = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => ThaiLineBreaking.SameWording(t.Text, "หยุดนะ!!"));
+            var createdRight = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => ThaiLineBreaking.SameWording(t.Text, "ไม่รู้เรื่อง"));
+            Check(createdRight.Text == "ไม่รู้\nเรื่อง" && createdRight.Wrap is null,
+                $"Expected direct newline materialization on aside frame: {createdRight}");
+            // Attach a legacy Wrap and set outlineWidth=0 on left to verify default white outlineColor and Wrap clearing.
             var preAdjPage = window.Document.Pages.First(p => p.Id == adjPage.Id);
             window.Document.TryApplyLetteringAdjustments(preAdjPage,
-                [.. preAdjPage.Texts.Select(t => t.Id == createdLeft.Id
-                    ? t with { OutlineWidth = 0, OutlineColor = 0xFF000000, Wrap = BalloonWrap.Create(t, [2]) }
-                    : t)]);
+                [.. preAdjPage.Texts.Select(t =>
+                {
+                    if (t.Id != createdLeft.Id) return t;
+                    var singleLine = t with { Text = "หยุดนะ!!", OutlineWidth = 0, OutlineColor = 0xFF000000 };
+                    return singleLine with { Wrap = BalloonWrap.Create(singleLine, [2]) };
+                })]);
 
             // Validation errors: mixing dx+x, empty adjustment item, invalid outlineColor.
             var mixErr = client.CallTool("adjust_lettering", new JsonObject
@@ -2777,6 +2793,8 @@ internal static partial class McpChecks
             Check(Math.Abs(afterLeft.X - (createdLeft.X - 20)) < 0.01 &&
                   afterLeft.OutlineWidth == 4 && afterLeft.OutlineColor == 0xFFFFFFFF &&
                   afterLeft.Bold && afterLeft.Wrap is null &&
+                  afterLeft.Text.Contains('\n') &&
+                  ThaiLineBreaking.SameWording(afterLeft.Text, "หยุดเดี๋ยวนี้เลยนะพวกนายทั้งคู่") &&
                   !TextFitting.Overflows(afterLeft),
                 $"adjust_lettering left frame mismatch: {afterLeft}");
             Check(Math.Abs(afterRight.X - (createdRight.X + 20)) < 0.01 &&
@@ -2792,6 +2810,23 @@ internal static partial class McpChecks
             window.Document.Redo();
             Check(window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Id == createdLeft.Id).OutlineWidth == 4,
                 "adjust_lettering Redo failed.");
+
+            foreach (var replacement in new[] { "ขอเวลา\nอีก3 วัน", "ขอเวลาอีก 3 วัน" })
+            {
+                var current = window.Document.Pages.First(p => p.Id == adjPage.Id);
+                var result = client.CallTool("apply_page_translation", new JsonObject
+                {
+                    ["documentId"] = window.Document.DocumentId.ToString(),
+                    ["pageId"] = adjPage.Id.ToString(),
+                    ["sourceStamp"] = PageTranslation.SourceStamp(current),
+                    ["replaceExisting"] = true,
+                    ["translations"] = new JsonArray(new JsonObject { ["id"] = adjRight.Id.ToString(), ["text"] = replacement })
+                });
+                var replaced = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Id == createdRight.Id);
+                Check(!result.IsError && ThaiLineBreaking.Unwrap(replaced.Text) == ThaiLineBreaking.Unwrap(replacement) &&
+                    (!replacement.Contains('\n') || replaced.Text == replacement),
+                    $"MCP ignored a spacing correction or explicit newline: {replaced.Text} ({result.Text}).");
+            }
 
             Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }

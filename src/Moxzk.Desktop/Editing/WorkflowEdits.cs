@@ -3,18 +3,20 @@ using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Desktop.Editing;
 
-public sealed record BalloonPlacement(BalloonBounds Frame, double FontSize, BalloonWrap? Wrap)
+public sealed record BalloonPlacement(BalloonBounds Frame, double FontSize, BalloonWrap? Wrap = null, string? WrappedText = null)
 {
     public DialogueScale? Dialogue { get; init; }
     internal TextObject Apply(TextObject text) => text with
     {
-        X = Frame.X, Y = Frame.Y, Width = Frame.Width, Height = Frame.Height, FontSize = FontSize, Wrap = Wrap
+        X = Frame.X, Y = Frame.Y, Width = Frame.Width, Height = Frame.Height, FontSize = FontSize,
+        Text = WrappedText ?? text.Text, Wrap = WrappedText is not null ? null : Wrap
     };
 
     internal bool Valid(PageDocument page, TextObject text) =>
         FontSize is >= 12 and <= 999 && Frame is not null && Frame.IsInside(page) &&
         page.Regions.Any(r => r.TextId == text.Id && r.Kind == TextRegionKind.Balloon &&
             r.Balloon?.Contains(Frame.X, Frame.Y, Frame.X + Frame.Width, Frame.Y + Frame.Height) == true) &&
+        (WrappedText is null || WrappedText.Length is > 0 and <= 512 && Imaging.ThaiLineBreaking.SameWording(WrappedText, text.Text)) &&
         (Wrap is null || Wrap.Matches(Apply(text)));
 }
 
@@ -86,13 +88,31 @@ public sealed partial class EditorDocument
         var texts = page.Texts.Select(t =>
         {
             if (layouts?.TryGetValue(t.Id, out var layout) == true) return layout.Apply(t);
-            if (sizes.TryGetValue(t.Id, out var size)) t = t with { FontSize = size };
-            if (shifts != null && shifts.TryGetValue(t.Id, out var dy)) t = t with { Y = t.Y + dy, Height = t.Height - dy };
+            var fitted = false;
+            if (sizes.TryGetValue(t.Id, out var size)) { t = t with { FontSize = size }; fitted = true; }
+            if (shifts != null && shifts.TryGetValue(t.Id, out var dy)) { t = t with { Y = t.Y + dy, Height = t.Height - dy }; fitted = true; }
+            if (fitted && !t.Text.Contains('\n') &&
+                page.Regions.FirstOrDefault(r => r.TextId == t.Id)?.Kind != TextRegionKind.BackgroundText)
+                t = Imaging.ThaiLineBreaking.Materialize(t);
             return t;
         }).ToImmutableArray();
         if (page.Texts.SequenceEqual(texts)) return true;
+        var regions = page.Regions;
+        if (regions.Any(r => r.Speech is not null))
+        {
+            var oldById = page.Texts.ToDictionary(t => t.Id);
+            var newById = texts.ToDictionary(t => t.Id);
+            for (var i = 0; i < regions.Length; i++)
+            {
+                var r = regions[i];
+                if (r.Speech is null || r.TextId is not { } tid || !oldById.TryGetValue(tid, out var oldText)) continue;
+                var newText = newById[tid];
+                if (oldText.Text != newText.Text && r.Speech.Current(r, oldText) is { } cue)
+                    regions = regions.SetItem(i, r with { Speech = SpeechAnnotation.Bind(cue, r, newText) });
+            }
+        }
         EndEdit();
-        var fitted = (page with { Texts = texts }).RecordFit(texts.Where((t, index) => t != page.Texts[index]), false);
+        var fitted = (page with { Texts = texts, Regions = regions }).RecordFit(texts.Where((t, index) => t != page.Texts[index]), false);
         var next = Pages.Replace(page, fitted);
         var install = Dialogue is null ? layouts?.Values.Select(v => v.Dialogue).FirstOrDefault(d => d is { Valid: true }) : null;
         _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story,

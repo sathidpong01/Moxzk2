@@ -544,9 +544,24 @@ public sealed partial class PageCanvas : Control
             while (breakIndex < breaks.Length && breaks[breakIndex] < end) breakIndex++;
             var brush = _search.ActiveField == SearchField.Lettering && text.Id == _search.ObjectId && start == _search.Offset ? ActiveSearchHighlight : SearchHighlight;
             foreach (var area in layout.HitTestTextRange(layoutStart, end + breakIndex - layoutStart))
-                context.FillRectangle(brush, area.Translate(origin));
+            {
+                var shift = LineShiftAt(layout, area.Center.Y);
+                context.FillRectangle(brush, area.Translate(origin + new Vector(0, shift)));
+            }
             start = end;
         }
+    }
+
+    private static double LineShiftAt(TextLayout layout, double centerY)
+    {
+        var y = 0.0;
+        foreach (var line in layout.TextLines)
+        {
+            if (centerY <= y + line.Height)
+                return PageDrawing.LineBaselineShift(layout, line);
+            y += line.Height;
+        }
+        return 0.0;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

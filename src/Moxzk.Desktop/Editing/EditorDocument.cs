@@ -659,7 +659,7 @@ public sealed partial class EditorDocument
         EndEdit();
         if (text?.Text == translation && !TranslationBasis.Changed(page, text, target.Source) && page.TranslationSources.ContainsKey(text.Id)) return true;
         PageDocument updated;
-        if (text is not null) updated = page with { Texts = page.Texts.Replace(text, text with { Text = translation }) };
+        if (text is not null) updated = page with { Texts = page.Texts.Replace(text, text with { Text = translation, Wrap = null }) };
         else if (region is not null)
         {
             var output = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height,

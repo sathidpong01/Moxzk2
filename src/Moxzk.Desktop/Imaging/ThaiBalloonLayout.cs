@@ -12,10 +12,10 @@ internal static class ThaiBalloonLayout
     private const double BalanceWeight = .14, LineWeight = .009, DisplacementWeight = .18;
 
     private static readonly string[] Phrases =
-        ["ใช่ไหม", "หรือเปล่า", "จริง ๆ", "ยังไง", "นั่นแหละ", "งั้นเหรอ", "เป็นอะไร", "ไม่เป็นไร", "ทำไม",
-            "ที่นี่", "ที่นั่น", "ที่ไหน", "เดี๋ยวนี้", "เมื่อไหร่", "เพราะฉะนั้น", "ตู้กดน้ำ"];
+        ["ใช่ไหม", "ใช่มั้ย", "ใช่ปะ", "หรือเปล่า", "รึเปล่า", "จริง ๆ", "ยังไง", "นั่นแหละ", "งั้นเหรอ", "งั้นหรอ", "เป็นอะไร", "ไม่เป็นไร", "ทำไม",
+            "ที่นี่", "ที่นั่น", "ที่ไหน", "เดี๋ยวนี้", "เมื่อไหร่", "เพราะฉะนั้น", "ตู้กดน้ำ", "ซะหน่อย", "นิดหน่อย", "นี่นา"];
     private static readonly string[] Particles =
-        ["นะ", "สิ", "ค่ะ", "ครับ", "คะ", "ล่ะ", "เหรอ", "ไหม", "หรอก", "จัง", "เลย", "เอง", "เถอะ", "น่ะ", "แล้ว", "ๆ"];
+        ["นะ", "สิ", "เนี่ย", "น่ะ", "ล่ะ", "วะ", "จ๊ะ", "นา", "นึง", "ค่ะ", "ครับ", "คะ", "เหรอ", "หรอ", "ไหม", "หรอก", "จัง", "เลย", "เอง", "เถอะ", "แล้ว", "ๆ"];
     private static readonly string[] JoinPrevious = ["นี้", "นั้น", "นี่", "นั่น", "ไหน", "ไหม", "เหรอ", "ด้วย", "กัน"];
     private static readonly string[] JoinNext = ["ไม่", "อย่า", "ยัง", "กำลัง", "จะ", "ก็", "ของ", "พวก", "แค่", "ให้", "เพราะ"];
 
@@ -41,7 +41,7 @@ internal static class ThaiBalloonLayout
         for (var i = 1; i < ends.Length; i++)
         {
             var c = value[cuts[i]];
-            if ("ๆฯ!?.,…)]}”’".Contains(c) || "([{“‘".Contains(value[cuts[i] - 1]))
+            if (ThaiLineBreaking.IsAttachedTrailingChar(c) || ThaiLineBreaking.IsAttachedLeadingChar(value[cuts[i] - 1]))
                 penalties[i] = double.PositiveInfinity;
             else if (!char.IsWhiteSpace(value[cuts[i] - 1])) penalties[i] += .07;
         }
@@ -62,7 +62,7 @@ internal static class ThaiBalloonLayout
                 line.GetTextBounds(cuts[i - 1], count).Sum(b => b.Rectangle.Width) / sample.FontSize;
             prefix[i] = prefix[i - 1] + Measure(part.Length);
             trailing[i] = length == part.Length ? 0 : Measure(part.Length) - Measure(length);
-            var word = part.Trim().TrimEnd('!', '?', '…', '.', '~');
+            var word = part.Trim().TrimEnd('!', '?', '…', '.', '~', '〜', '～', '♡', '♥', '♪', '★', '☆', '✨');
             orphan[i] = Particles.Contains(word);
             if (i > 1 && JoinPrevious.Contains(word)) penalties[i - 1] += .85;
             if (i < ends.Length && JoinNext.Contains(word)) penalties[i] += .75;
@@ -136,9 +136,12 @@ internal static class ThaiBalloonLayout
                         var score = Math.Log(size) - cost * BalanceWeight - count * LineWeight - Math.Abs(shift) * DisplacementWeight;
                         if (score <= bestScore) continue;
                         var width = widths.Max();
-                        var candidate = original with { X = area.CenterX - width / 2, Y = top, Width = width,
-                            Height = height, FontSize = size };
-                        if (breaks.Length > 0) candidate = candidate with { Wrap = BalloonWrap.Create(candidate, breaks) };
+                        var candidateText = breaks.Length > 0 ? ThaiLineBreaking.Insert(value, breaks) : value;
+                        var candidate = original with
+                        {
+                            X = area.CenterX - width / 2, Y = top, Width = width,
+                            Height = height, FontSize = size, Text = candidateText, Wrap = null
+                        };
                         using var layout = PageDrawing.CreateTextLayout(candidate);
                         if (layout.TextLines.Count != count || TextFitting.Overflows(candidate, layout)) continue;
                         var offset = TextFitting.DrawingOffset(candidate, layout);
@@ -146,7 +149,8 @@ internal static class ThaiBalloonLayout
                         var safe = true;
                         foreach (var actual in layout.TextLines)
                         {
-                            var bottom = y + actual.Height + actual.OverhangAfter;
+                            var shiftY = PageDrawing.LineBaselineShift(layout, actual);
+                            var bottom = y + shiftY + actual.Height + actual.OverhangAfter;
                             var available = area.WidthAt(Math.Min(y, bottom - actual.Extent), Math.Max(y + actual.Height, bottom));
                             var left = actual.Start + offset.X + actual.OverhangLeading;
                             var right = actual.Start + offset.X + actual.WidthIncludingTrailingWhitespace - actual.OverhangTrailing;

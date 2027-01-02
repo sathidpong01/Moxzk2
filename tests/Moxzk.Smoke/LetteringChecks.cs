@@ -402,12 +402,14 @@ internal static class LetteringChecks
         Check(fixedSize.AutomaticSize is null && fixedSize.Wrap is null, "Skipped Fit adjusted typography.");
         var styles = UiPump.Wait(AutomaticLettering.PrepareAsync(page, [new(source.Id, Thai)], default));
         var style = styles[source.Id];
-        Check(style.AutomaticSize > TextObject.InitialFontSize(page.PixelWidth) && style.Wrap is not null,
-            "Roomy oval did not grow the font or plan Thai lines.");
+        Check(style.AutomaticSize > TextObject.InitialFontSize(page.PixelWidth) && style.Wrap is null &&
+            style.WrappedText is { } wrappedText && wrappedText.Contains('\n') && ThaiLineBreaking.SameWording(wrappedText, Thai),
+            "Roomy oval did not grow the font or materialize Thai lines.");
         var auto = style.Apply(new(Guid.NewGuid(), 0, 0, 40, 225, Text: Thai, FontSize: 20));
         var display = ThaiLineBreaking.ForLayout(auto, out var breaks, out _);
-        Check(breaks.Length > 0 && display.Replace("\n", "") == Thai && !TextFitting.Overflows(auto),
-            "Planned Thai wraps changed content or overflowed.");
+        Check(auto.Text.Contains('\n') && auto.Wrap is null && display == auto.Text &&
+            breaks.Length == 0 && ThaiLineBreaking.SameWording(auto.Text, Thai) && !TextFitting.Overflows(auto),
+            "Materialized Thai lines changed content or overflowed.");
         var mask = BalloonSafeArea.Analyze(image, page, source, style.OutlineWidth, default)!;
         using (var layout = PageDrawing.CreateTextLayout(auto))
         {
@@ -418,11 +420,20 @@ internal static class LetteringChecks
                 y += row.Height;
             }
         }
-        Check(!style.Wrap!.Matches(auto with { Width = auto.Width - 2 }) &&
-            !style.Wrap.Matches(auto with { Text = "เปลี่ยนข้อความ" }) && style.Wrap.Matches(auto with { X = 1 }),
-            "Stale typesetting reused or lost during a move.");
+        var legacyBreak = ThaiLineBreaking.Boundaries(Thai).First(b => b > 0 && b < Thai.Length);
+        var legacyBase = auto with { Text = Thai, Wrap = null };
+        var legacyWrap = BalloonWrap.Create(legacyBase, [legacyBreak]);
+        var legacyText = legacyBase with { Wrap = legacyWrap };
+        Check(!legacyWrap.Matches(legacyText with { Width = legacyText.Width - 2 }) &&
+            !legacyWrap.Matches(legacyText with { Text = "เปลี่ยนข้อความ" }) && legacyWrap.Matches(legacyText with { X = 1 }) &&
+            ThaiLineBreaking.ForLayout(legacyText) == ThaiLineBreaking.Insert(Thai, [legacyBreak]),
+            "Legacy BalloonWrap compatibility or move handling failed.");
+        var legacyPath = Path.Combine(directory, "legacy-wrap.moxzk");
+        UiPump.Wait(ProjectFile.SaveAsync(legacyPath, new(Guid.NewGuid(), 0, [page with { Texts = [legacyText], Regions = [] }])));
+        Check(UiPump.Wait(ProjectFile.LoadAsync(legacyPath)).Pages.Single().Texts.Single().Wrap == legacyWrap,
+            "Legacy BalloonWrap did not survive project roundtrip.");
         var manualLines = UiPump.Wait(AutomaticLettering.PrepareAsync(page, [new(source.Id, "บรรทัดแรก\nบรรทัดใหม่")], default));
-        Check(manualLines[source.Id].Wrap is null, "Hard line breaks were replaced.");
+        Check(manualLines[source.Id].Wrap is null && manualLines[source.Id].WrappedText is null, "Hard line breaks were replaced.");
         Check(frame.Width > 260 && frame.Height > 150, "Vertical OCR crop still restricts Thai lettering.");
         foreach (var x in new[] { frame.X, frame.X + frame.Width })
         foreach (var y in new[] { frame.Y, frame.Y + frame.Height })
@@ -522,9 +533,30 @@ internal static class LetteringChecks
         doc.SelectRegion(source.Id);
         UiPump.Wait(window.TranslateSelectedAsync());
         var placed = doc.SelectedText!;
-        Check(placed.Width > source.Width && placed.Wrap is not null && placed.FontSize > 20 && !TextFitting.Overflows(placed) &&
+        Check(placed.Width > source.Width && placed.Wrap is null && placed.Text.Contains('\n') &&
+            ThaiLineBreaking.SameWording(placed.Text, Thai) && placed.FontSize > 20 && !TextFitting.Overflows(placed) &&
             doc.SelectedPage!.Regions.Single() == source with { TextId = placed.Id }, "Fit, frame and OCR crop disagree.");
         doc.SelectText(placed.Id);
+        Dispatcher.UIThread.RunJobs();
+        var translationBox = window.FindControl<TextBox>("TranslationText")!;
+        Check(translationBox.Text == placed.Text && translationBox.Text.Contains('\n'),
+            "Inspector Thai text area did not show materialized line breaks.");
+        var editedLines = placed.Text.Split('\n');
+        editedLines[^1] = "อีกครั้ง";
+        var editedText = string.Join('\n', editedLines);
+        doc.UpdateText(placed with { Text = editedText });
+        Check(doc.SelectedText!.Text == editedText && doc.SelectedText.Text.Count(c => c == '\n') == placed.Text.Count(c => c == '\n'),
+            "Editing one line lost the other manual newline breaks.");
+        doc.Undo();
+        Check(doc.SelectedText == placed, "Undo after line edit did not restore original materialized text.");
+        var missingSpace = placed with { Text = placed.Text.Replace(" ", "") };
+        doc.UpdateText(missingSpace);
+        UiPump.Wait(window.TranslateSelectedAsync());
+        Check(ThaiLineBreaking.Unwrap(doc.SelectedText!.Text) == Thai, "Retranslation ignored a spacing correction.");
+        doc.Undo();
+        Check(doc.SelectedText == missingSpace, "Undo lost the original spacing.");
+        doc.Undo();
+        Check(doc.SelectedText == placed, "Undo lost the original line plan.");
         Frame(window, artifacts, "lettering-balloon");
         var originalSize = new Size(window.Width, window.Height);
         window.Width = 1920; window.Height = 1080;
@@ -540,7 +572,8 @@ internal static class LetteringChecks
         Check(saved.Texts.Single() == placed && saved.Regions.Single() == source with { TextId = placed.Id },
             "Project roundtrip changed the lettering or OCR geometry.");
         Check(ThaiLineBreaking.ForLayout(saved.Texts.Single()) == ThaiLineBreaking.ForLayout(placed) &&
-            saved.Texts.Single().Text == Thai, "Reopened wrap no longer matches the Canvas.");
+            saved.Texts.Single().Text == placed.Text && ThaiLineBreaking.SameWording(saved.Texts.Single().Text, Thai),
+            "Reopened materialized breaks no longer match the Canvas.");
         using (var decoded = UiPump.Wait(ImageImport.DecodeAsync(saved)))
         using (var before = PageExport.Render(doc.SelectedPage!, decoded.Image))
         using (var after = PageExport.Render(saved, decoded.Image))
@@ -561,8 +594,8 @@ internal static class LetteringChecks
         Check(doc.SelectedText == manual, "Reflow Undo lost manual placement.");
         UiPump.Wait(window.ReflowAsync(new HashSet<Guid> { page.Id }, new CancellationToken(true)));
         Check(doc.SelectedText == manual, "Cancelled reflow changed lettering.");
-        Check(!AutomaticLettering.CanArrange(doc.SelectedPage!.Regions.Single(), manual with { Text = "คำแรก\nคำต่อไป" }),
-            "Explicit line breaks were eligible for replacement.");
+        Check(AutomaticLettering.CanArrange(doc.SelectedPage!.Regions.Single(), manual with { Text = "คำแรก\nคำต่อไป" }),
+            "Multi-line Thai balloon should remain eligible for explicit reflow.");
         var batch = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
         var guided = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(batch)), UiPump.Wait(ImageImport.DecodeAsync(guided))]);
@@ -571,9 +604,10 @@ internal static class LetteringChecks
         foreach (var id in new[] { batch.Id, guided.Id })
         {
             var updated = doc.Pages.Single(p => p.Id == id);
-            Check(updated.Regions.Single().Width == source.Width && updated.Texts.Single().Wrap == placed.Wrap &&
+            Check(updated.Regions.Single().Width == source.Width && updated.Texts.Single().Wrap is null &&
+                updated.Texts.Single().Text.Contains('\n') && ThaiLineBreaking.SameWording(updated.Texts.Single().Text, Thai) &&
                 updated.Texts.Single().Width == placed.Width,
-                "Batch or automatic translation lost the separate lettering frame.");
+                "Batch or automatic translation lost the separate lettering frame or materialized lines.");
         }
         UiPump.Wait(window.ReflowAsync(new HashSet<Guid> { page.Id }));
         Check(doc.Pages.First(p => p.Id == page.Id).Texts.Single() == placed, "Scoped reflow missed a non-current page.");
@@ -581,14 +615,16 @@ internal static class LetteringChecks
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(review))]);
         UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { review.Id }, WorkflowRecipe.TranslateOnly with { Fit = StepPolicy.Review }));
         var surface = window.AutomationSurface;
-        Check(doc.SelectedPage!.Texts.Single().Wrap is null && window.AutomationRun!.Jobs.Last().State == WorkflowJobState.Review,
+        Check(doc.SelectedPage!.Texts.Single().Wrap is null && !doc.SelectedPage.Texts.Single().Text.Contains('\n') &&
+            window.AutomationRun!.Jobs.Last().State == WorkflowJobState.Review,
             "Fit Review applied new balloon lettering early.");
         Dispatcher.UIThread.RunJobs();
         Check(surface.ReviewBody.Children.OfType<TextBlock>().Any(b => b.Text?.Contains("จัดไทยตามบอลลูน") == true),
             $"Fit Review proposal missing ({surface.SelectedJobIndex}, {window.AutomationRun!.NewLetteringStamps.Count}).");
         surface.FindControl<Button>("AcceptDraftButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         UiPump.Until(() => window.AutomationRun!.Jobs.Last().State == WorkflowJobState.Applied);
-        Check(doc.SelectedPage!.Texts.Single().Wrap == placed.Wrap, "Fit Review lost shape-aware wrapping.");
+        Check(doc.SelectedPage!.Texts.Single().Wrap is null && doc.SelectedPage.Texts.Single().Text == placed.Text,
+            "Fit Review lost materialized Thai line breaks.");
         var edited = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(edited))]);
         UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { edited.Id }, WorkflowRecipe.TranslateOnly with { Translate = StepPolicy.Review }));
@@ -599,7 +635,8 @@ internal static class LetteringChecks
         surface.FindControl<Button>("AcceptDraftButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         UiPump.Until(() => window.AutomationRun!.Jobs.First().State == WorkflowJobState.Applied);
         var accepted = doc.Pages.Single(p => p.Id == edited.Id).Texts.Single();
-        Check(accepted.Text == revised && accepted.Wrap?.Matches(accepted) == true, "Edited translation used stale breaks.");
+        Check(ThaiLineBreaking.SameWording(accepted.Text, revised) && accepted.Wrap is null && accepted.Text.Contains('\n'),
+            "Edited translation did not materialize updated line breaks.");
         surface.Hide();
         var linked = manual with { Id = Guid.NewGuid(), Color = 0xFF103050 };
         var other = new TextObject(Guid.NewGuid(), 1, 1, 50, 40, Text: "ไทย");
@@ -612,6 +649,31 @@ internal static class LetteringChecks
             doc.SelectedPage.Texts[1] == other, "Group reflow changed style or unlinked text.");
         doc.Undo();
         Check(doc.HasMultipleTexts && doc.SelectedPage!.Texts.SequenceEqual(mixed.Texts), "Group reflow lost selection or Undo.");
+        var legacySingle = placed with { Id = Guid.NewGuid(), Text = Thai, Wrap = null };
+        var legacyBreaks = ThaiLineBreaking.Boundaries(Thai);
+        var legacySplit = legacyBreaks[legacyBreaks.Length / 2];
+        var legacyWrapped = legacySingle with { Wrap = BalloonWrap.Create(legacySingle, [legacySplit]) };
+        var legacyPage = page with { Id = Guid.NewGuid(), Texts = [legacyWrapped], Regions = [] };
+        doc.LoadProject([legacyPage]);
+        doc.MarkSaved(doc.CaptureSnapshot());
+        doc.SelectText(legacyWrapped.Id);
+        Dispatcher.UIThread.RunJobs();
+        Check(!doc.IsDirty && translationBox.Text == ThaiLineBreaking.Insert(Thai, [legacySplit]) &&
+            translationBox.Text.Contains('\n'),
+            "Selecting a legacy BalloonWrap frame dirtied the project or failed to show multi-line breaks in TranslationText.");
+        var legacyLines = translationBox.Text!.Split('\n');
+        legacyLines[^1] += "นะ";
+        var legacyEdited = string.Join('\n', legacyLines);
+        translationBox.Focus();
+        translationBox.Text = legacyEdited;
+        Dispatcher.UIThread.RunJobs();
+        Check(doc.IsDirty && doc.SelectedText!.Wrap is null && doc.SelectedText.Text == legacyEdited,
+            "Editing one word of a legacy BalloonWrap frame in TranslationText lost the remaining line breaks.");
+        doc.Undo();
+        Dispatcher.UIThread.RunJobs();
+        Check(!doc.IsDirty && doc.SelectedText == legacyWrapped &&
+            translationBox.Text == ThaiLineBreaking.Insert(Thai, [legacySplit]),
+            "Undo after editing legacy BalloonWrap frame in TranslationText did not restore original state and multi-line display.");
         Console.WriteLine("PASS: FloodFill, shared balloons, neighbours, stale drafts, OCR ownership, selected/batch/automatic/MCP placement and manual edits.");
     }
 
@@ -864,7 +926,9 @@ internal static class LetteringChecks
             Check(translated.FontFamily == chosen && !TextFitting.Overflows(translated), "Selected translation fitted or created lettering with the wrong font.");
             doc.SelectText(translated.Id); doc.UpdateText(translated with { Text = "edited", FontFamily = TextObject.DefaultFontFamily });
             UiPump.Wait(window.TranslateSelectedAsync());
-            Check(doc.SelectedText is { Text: Thai, FontFamily: TextObject.DefaultFontFamily }, "Retranslation reset the existing font.");
+            Check(doc.SelectedText is { FontFamily: TextObject.DefaultFontFamily } retranslated &&
+                retranslated.Text.Contains('\n') && ThaiLineBreaking.SameWording(retranslated.Text, Thai),
+                "Retranslation reset the existing font or lost materialized line breaks.");
             UiPump.Wait(window.TranslatePagesAsync(new HashSet<Guid> { batchPage.Id }));
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { workflowPage.Id },
                 WorkflowRecipe.TranslateOnly with { Fit = StepPolicy.Skip }, inWorkspace: true));
@@ -970,6 +1034,35 @@ internal static class LetteringChecks
             var arrangedLines = ThaiLineBreaking.ForLayout(arranged);
             Check(!McpLettering.Awkward(arranged) && !TextFitting.Overflows(arranged),
                 $"Balloon a39f1fa2 orphan regression for {font}: size={arranged.FontSize}, lines={arrangedLines.Replace("\n", " | ")}");
+        }
+
+        // (a3) Untitled.mzk regressions: attached ♡, elongated chars, and orphan particle with ♡.
+        foreach (var font in fonts)
+        {
+            var thankRegion = new SourceRegion(Guid.NewGuid(), 100, 100, 180, 180, "ありがとう")
+                { Kind = TextRegionKind.Balloon, Balloon = new(80, 80, 220, 220) };
+            var thankText = new TextObject(Guid.NewGuid(), thankRegion.X, thankRegion.Y, thankRegion.Width, thankRegion.Height,
+                Text: "ขอบคุณครับ♡", FontFamily: font, FontSize: 48);
+            Check(!ThaiLineBreaking.ForLayout(thankText).Contains("\n♡", StringComparison.Ordinal) &&
+                !ThaiLineBreaking.Boundaries("ขอบคุณครับ♡").Contains("ขอบคุณครับ".Length),
+                $"Attached heart split onto its own line for {font}: {ThaiLineBreaking.ForLayout(thankText)}");
+
+            var elongated = "ลุงงง♡";
+            var elongatedBreaks = ThaiLineBreaking.Boundaries(elongated);
+            Check(!elongatedBreaks.Contains(3) && !elongatedBreaks.Contains(4) && !elongatedBreaks.Contains(5),
+                $"Elongated Thai word split for {font}: {string.Join(',', elongatedBreaks)}");
+
+            var shyRegion = new SourceRegion(Guid.NewGuid(), 100, 100, 140, 210, "レニ恥ずかしい")
+                { Kind = TextRegionKind.Balloon, Balloon = new(80, 80, 180, 250) };
+            var shyInput = new TextObject(Guid.NewGuid(), shyRegion.X, shyRegion.Y, shyRegion.Width, shyRegion.Height,
+                Text: "เรนิ อายนะ♡", FontFamily: font, FontSize: 42);
+            var shySafe = BalloonSafeArea.Analyze(white, page with { Regions = [shyRegion] }, shyRegion, 0, default)
+                ?? throw new InvalidOperationException($"Missing balloon safe area for {font}.");
+            if (ThaiBalloonLayout.Arrange(shySafe, shyInput, [], default) is { } shyArranged)
+            {
+                Check(!McpLettering.Awkward(shyArranged) && !shyArranged.Text.EndsWith("\nนะ♡", StringComparison.Ordinal),
+                    $"Orphan particle with heart for {font}: {shyArranged.Text.Replace("\n", " | ")}");
+            }
         }
 
         // (b) Aside orphan-break regressions: "หยุดนะ!!" (92x193) and "แค่เป่ายิ้งฉุบเนี่ยนะ" (228x813).
@@ -1113,7 +1206,7 @@ internal static class LetteringChecks
             "Unicode line separator hid a split honorific.");
         var intactSample = splitSample with { Text = "ก่อน\nฮานากิคุง\nจะมา" };
         Check(!McpLettering.SplitsTerm(intactSample, ["ฮานากิ"]), "SplitsTerm falsely flagged an intact name+honorific.");
-        // Manual line break must remain verbatim when calling ReflowAsync.
+        // Multi-line Thai balloon remains eligible for explicit Reflow while preserving wording.
         var manualText = new TextObject(Guid.NewGuid(), 20, 20, 200, 120, Text: "บรรทัดแรก\nบรรทัดสอง", FontSize: 24);
         var manualRegion = new SourceRegion(Guid.NewGuid(), 20, 20, 200, 120, "原文", manualText.Id)
             { Kind = TextRegionKind.Balloon, Balloon = new BalloonBounds(10, 10, 220, 140) };
@@ -1121,9 +1214,13 @@ internal static class LetteringChecks
         using var manualPng = manualBmp.Encode(SKEncodedImageFormat.Png, 100);
         var manualPage = new PageDocument(Guid.NewGuid(), "manual.png", manualPng.ToArray(), 240, 160, [])
             { Regions = [manualRegion], Texts = [manualText] };
-        Check(!AutomaticLettering.CanArrange(manualRegion, manualText) &&
-            UiPump.Wait(AutomaticLettering.ReflowAsync(manualPage, [manualText], ["ฮานากิ"], default)).Count == 0,
-            "Reflow modified a text object containing a manual line break.");
+        Check(AutomaticLettering.CanArrange(manualRegion, manualText),
+            "Multi-line Thai balloon should remain eligible for explicit reflow.");
+        var reflowedManual = UiPump.Wait(AutomaticLettering.ReflowAsync(manualPage, [manualText], ["ฮานากิ"], default));
+        Check(reflowedManual.TryGetValue(manualText.Id, out var manualPlacement) &&
+            ThaiLineBreaking.SameWording(manualPlacement.Apply(manualText).Text, manualText.Text) &&
+            manualPlacement.Wrap is null,
+            "Reflow lost wording or re-introduced display-only Wrap on a multi-line Thai balloon.");
 
         Console.WriteLine("PASS: full-auto balloon orphan fix, Aside orphan balancing, Aside collision shifts, Aside-to-Aside clearance, and AdjacentInk border-vs-text discrimination.");
     }

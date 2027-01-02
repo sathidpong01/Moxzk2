@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -22,15 +23,49 @@ internal static class PageDrawing
         return CreateNativeLayout(text, value, hasDictionaryBreaks ? TextWrapping.WrapWithOverflow : TextWrapping.Wrap, foreground);
     }
 
+    private sealed class PrimaryBaselineBox(double value)
+    {
+        public double Value { get; } = value;
+    }
+
+    private static readonly ConditionalWeakTable<TextLayout, PrimaryBaselineBox> PrimaryBaselines = new();
+
+    internal static double ComputePrimaryBaseline(Typeface typeface, double fontSize, double lineHeight)
+    {
+        var metrics = new TextMetrics(typeface.GlyphTypeface, fontSize);
+        return lineHeight > metrics.LineHeight
+            ? metrics.Baseline + (lineHeight - metrics.LineHeight) / 2.0
+            : -metrics.Ascent;
+    }
+
+    internal static double LineBaselineShift(TextLayout layout, TextLine line) =>
+        PrimaryBaselines.TryGetValue(layout, out var box) ? box.Value - line.Baseline : 0.0;
+
+    internal static void DrawLayout(DrawingContext context, TextLayout layout, Point origin)
+    {
+        var y = origin.Y;
+        foreach (var line in layout.TextLines)
+        {
+            line.Draw(context, new Point(origin.X, y + LineBaselineShift(layout, line)));
+            y += line.Height;
+        }
+    }
+
     internal static TextLayout CreateNativeLayout(TextObject text, string value, TextWrapping wrapping = TextWrapping.Wrap,
-        IBrush? foreground = null) => new(value,
-        new Typeface(text.FontFamily, style: text.Italic ? FontStyle.Italic : FontStyle.Normal,
-            weight: text.Bold ? FontWeight.Bold : FontWeight.Normal),
-        text.FontSize, foreground ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.Color)),
-        textAlignment: (TextAlignment)text.Alignment, textWrapping: wrapping,
-        // Native decorations have thread affinity; each layout owns its underline.
-        textDecorations: text.Underline ? new TextDecorationCollection { new() { Location = TextDecorationLocation.Underline } } : null,
-        maxWidth: wrapping == TextWrapping.NoWrap ? double.PositiveInfinity : text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
+        IBrush? foreground = null)
+    {
+        var typeface = new Typeface(text.FontFamily, style: text.Italic ? FontStyle.Italic : FontStyle.Normal,
+            weight: text.Bold ? FontWeight.Bold : FontWeight.Normal);
+        var lineHeight = text.FontSize * text.LineSpacing / 100;
+        var layout = new TextLayout(value, typeface, text.FontSize,
+            foreground ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.Color)),
+            textAlignment: (TextAlignment)text.Alignment, textWrapping: wrapping,
+            // Native decorations have thread affinity; each layout owns its underline.
+            textDecorations: text.Underline ? new TextDecorationCollection { new() { Location = TextDecorationLocation.Underline } } : null,
+            maxWidth: wrapping == TextWrapping.NoWrap ? double.PositiveInfinity : text.Width, lineHeight: lineHeight);
+        PrimaryBaselines.AddOrUpdate(layout, new PrimaryBaselineBox(ComputePrimaryBaseline(typeface, text.FontSize, lineHeight)));
+        return layout;
+    }
 
     internal static PreparedOutline PrepareOutline(TextObject text, TextLayout layout, Rect page, CancellationToken token = default)
     {
@@ -77,7 +112,7 @@ internal static class PageDrawing
             }
         }
         // Draw owns the page clip, shared by the stroke and all overflowing lines.
-        layout.Draw(context, origin);
+        DrawLayout(context, layout, origin);
     }
 
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,

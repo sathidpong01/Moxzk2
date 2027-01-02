@@ -356,7 +356,7 @@ internal static class OutlineChecks
                     PageDrawing.DrawText(context, text, filled, default, new Rect(-30, -30, Bounds.Width, Bounds.Height));
                 }
                 else if (geometry) context.DrawGeometry(Brushes.Black, null, LetteringOutline.Shape(layout));
-                else layout.Draw(context, default);
+                else PageDrawing.DrawLayout(context, layout, default);
         }
     }
     private static SKBitmap DrawSample(TextObject text, bool geometry, bool outline = false)

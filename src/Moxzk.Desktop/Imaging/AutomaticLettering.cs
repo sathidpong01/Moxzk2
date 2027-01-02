@@ -65,7 +65,8 @@ internal static class AutomaticLettering
                 BalloonSafeArea.Analyze(original ?? artwork, page, region, style.OutlineWidth, token) is { } area)
             {
                 var frame = area.Frame;
-                if (autoSize && translation.Text.Any(c => c is >= 'ก' and <= '๛'))
+                if (autoSize && !translation.Text.Contains('\n') && !translation.Text.Contains('\r') &&
+                    translation.Text.Any(c => c is >= 'ก' and <= '๛'))
                 {
                     var initial = style.Apply(new TextObject(Guid.Empty, region.X, region.Y, region.Width, region.Height,
                         Text: translation.Text, FontFamily: fontFamily));
@@ -81,7 +82,7 @@ internal static class AutomaticLettering
                     {
                         if (kind == TextRegionKind.Balloon) dialogue.Add(new(region, placed, area.UsableArea, translation.Speech));
                         frame = new(placed.X, placed.Y, placed.Width, placed.Height);
-                        style = style with { AutomaticSize = placed.FontSize, Wrap = placed.Wrap, Bold = placed.Bold };
+                        style = style with { AutomaticSize = placed.FontSize, Wrap = null, WrappedText = placed.Text, Bold = placed.Bold };
                     }
                 }
                 if (frame is not null)
@@ -96,7 +97,7 @@ internal static class AutomaticLettering
         foreach (var (region, next) in Refine(original ?? artwork, page, dialogue, protectedWords ?? [], token, scale, context, evidence))
             styles[region.Id] = styles[region.Id] with
             {
-                Frame = new(next.X, next.Y, next.Width, next.Height), AutomaticSize = next.FontSize, Wrap = next.Wrap
+                Frame = new(next.X, next.Y, next.Width, next.Height), AutomaticSize = next.FontSize, Wrap = null, WrappedText = next.Text
             };
         return styles;
     }, token);
@@ -104,7 +105,7 @@ internal static class AutomaticLettering
     internal static bool CanArrange(SourceRegion region, TextObject text) =>
         region is { Kind: TextRegionKind.Balloon, Balloon: not null } && region.TextId == text.Id &&
         text.Alignment == ParagraphAlignment.Center && text.Text.Length is > 0 and <= 512 &&
-        !text.Text.Contains('\n') && !text.Text.Contains('\r') && text.Text.Any(c => c is >= 'ก' and <= '๛');
+        text.Text.Any(c => c is >= 'ก' and <= '๛');
 
     private static TextObject? Arrange(PageDocument page, SourceRegion region, TextObject text,
         BalloonSafeArea area, string[] protectedWords, CancellationToken token, int? preferredSize = null)
@@ -112,7 +113,7 @@ internal static class AutomaticLettering
         var frame = area.Frame ?? new BalloonBounds(region.X, region.Y, region.Width, region.Height);
         // Re-running the command starts at the same page scale, never 150% of the last result.
         var initial = text with { X = frame.X, Y = frame.Y, Width = frame.Width, Height = frame.Height,
-            FontSize = TextObject.InitialFontSize(page.PixelWidth), Wrap = null };
+            Text = ThaiLineBreaking.Unwrap(text.Text), FontSize = TextObject.InitialFontSize(page.PixelWidth), Wrap = null };
         return ThaiBalloonLayout.Arrange(area, initial, protectedWords, token, preferredSize);
     }
 
@@ -255,11 +256,6 @@ internal static class AutomaticLettering
         var pairs = page.Regions.Join(targets, r => r.TextId, t => (Guid?)t.Id, (r, t) => (r, t))
             .Where(p => p.t.Angle.GetValueOrDefault() == 0 && CanArrange(p.r, p.t)).ToArray();
         if (pairs.Length == 0) return results;
-        // A deliberate line repeated in another balloon is useful local segmentation evidence.
-        protectedWords = protectedWords.Concat(page.Texts.Where(t => t.Text.Contains('\n'))
-            .SelectMany(t => t.Text.Split('\n', StringSplitOptions.TrimEntries))
-            .Where(line => line.Length is >= 2 and <= 48 && pairs.Any(p => p.t.Text.Contains(line, StringComparison.Ordinal))))
-            .Distinct(StringComparer.Ordinal).ToArray();
         SkiaBuffers.RecordDecode();
         using var image = SKBitmap.Decode(page.Artwork.Span);
         if (image is null) return results;
@@ -277,19 +273,20 @@ internal static class AutomaticLettering
                 for (var size = Math.Floor(text.FontSize); size >= floor && size > text.FontSize - 16; size--)
                 {
                     token.ThrowIfCancellationRequested();
-                    var candidate = text with { FontSize = size, Wrap = null };
+                    var candidate = text with { Text = ThaiLineBreaking.Unwrap(text.Text), FontSize = size, Wrap = null };
                     if (McpLettering.SplitsTerm(candidate, protectedWords) || TextFitting.Overflows(candidate)) continue;
-                    var placement = new BalloonPlacement(new(text.X, text.Y, text.Width, text.Height), size, null);
+                    var materialized = ThaiLineBreaking.Materialize(candidate);
+                    var placement = new BalloonPlacement(new(text.X, text.Y, text.Width, text.Height), size, null, materialized.Text);
                     if (placement.Valid(page, text)) results.Add(text.Id, placement);
                     break;
                 }
                 continue;
             }
-            results.Add(text.Id, new(new(placed.X, placed.Y, placed.Width, placed.Height), placed.FontSize, placed.Wrap));
+            results.Add(text.Id, new(new(placed.X, placed.Y, placed.Width, placed.Height), placed.FontSize, null, placed.Text));
             dialogue.Add(new(region, placed, area.UsableArea, region.Speech?.Current(region, text)));
         }
         foreach (var (_, next) in Refine(image, page, dialogue, protectedWords, token, scale, context))
-            results[next.Id] = new(new(next.X, next.Y, next.Width, next.Height), next.FontSize, next.Wrap);
+            results[next.Id] = new(new(next.X, next.Y, next.Width, next.Height), next.FontSize, null, next.Text);
         if (scale != null)
             foreach (var item in dialogue)
                 results[item.Placed.Id] = results[item.Placed.Id] with { Dialogue = scale };

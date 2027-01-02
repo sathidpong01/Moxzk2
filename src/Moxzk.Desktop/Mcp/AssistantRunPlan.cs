@@ -16,7 +16,7 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     public IReadOnlyDictionary<Guid, WorkflowStep> StartSteps { get; init; } = new Dictionary<Guid, WorkflowStep>();
 
     // Pages are immutable. Reuse the source stamp across workspace refreshes, never across edits.
-    private sealed record SavedTextStamps(string Current, string? Unwrapped);
+    private sealed record SavedTextStamps(string Current, string? Unwrapped, string Memory);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PageDocument, SavedTextStamps> SourceStamps = new();
 
     public static bool NeedsRead(PageDocument page, StoryContext story, WorkflowRecipe recipe)
@@ -37,9 +37,10 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
                 {
                     Texts = [.. p.Texts.Select(t => t with { Text = t.Text.ReplaceLineEndings(" ") })]
                 }) : null;
-            return new(PageTranslation.DialogueStamp(p), unwrapped);
+            var exact = PageTranslation.DialogueStamp(p);
+            return new(exact, unwrapped, unwrapped is null ? exact : PageTranslation.MemoryStamp(p));
         });
-        return memory.SourceStamp != stamps.Current && memory.SourceStamp != stamps.Unwrapped;
+        return memory.SourceStamp != stamps.Current && memory.SourceStamp != stamps.Unwrapped && memory.SourceStamp != stamps.Memory;
     }
 
     private readonly Dictionary<Guid, PageDocument> _expected = pages.ToDictionary(p => p.Id);
